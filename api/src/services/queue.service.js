@@ -1,4 +1,5 @@
 import { pool } from '../lib/db.js';
+import { getWaitTimeEstimation } from './analytics.service.js';
 
 /**
  * Service to handle OPD Queue business logic and atomic token generation.
@@ -89,7 +90,7 @@ export async function joinQueue({ hospital_id, department_id, patient_id, priori
 }
 
 /**
- * Get active queue details and waiting list by queue_id
+ * Get active queue details, waiting list, and dynamic wait-time analytics by queue_id.
  */
 export async function getQueueById(queueId, hospitalId) {
   const queueRes = await pool.query(
@@ -106,7 +107,9 @@ export async function getQueueById(queueId, hospitalId) {
     throw error;
   }
 
-  // Fetch waiting patients sorted by priority and arrival time
+  const queue = queueRes.rows[0];
+
+  // 1. Fetch waiting patients sorted by priority and arrival time
   const entriesRes = await pool.query(
     `SELECT entry_id, token_number, token_display, priority, status, joined_at
      FROM queue_entry
@@ -122,9 +125,36 @@ export async function getQueueById(queueId, hospitalId) {
     [queueId]
   );
 
+  // 2. Query count of currently active doctors in this department
+  const doctorRes = await pool.query(
+    `SELECT COUNT(*)::int as active_count
+     FROM doctor_session
+     WHERE department_id = $1 AND status = 'ACTIVE'`,
+    [queue.department_id]
+  );
+
+  const activeDoctors = doctorRes.rows[0]?.active_count || 0;
+  const waitingCount = entriesRes.rows.length;
+
+  // 3. Obtain real-time wait-time prediction from Analytics service (or graceful fallback)
+  const waitEstimate = await getWaitTimeEstimation({
+    departmentId: queue.department_id,
+    activeDoctors,
+    queueDepth: waitingCount,
+    arrivalRate: Math.max(1, waitingCount * 1.5),
+    serviceRate: 4.0, // Clinical baseline: ~15 mins per consultation
+  });
+
   return {
-    queue: queueRes.rows[0],
-    waiting_count: entriesRes.rows.length,
+    queue,
+    waiting_count: waitingCount,
+    active_doctors: activeDoctors,
+    estimated_wait: {
+      min_minutes: waitEstimate.expected_wait_minutes_min,
+      max_minutes: waitEstimate.expected_wait_minutes_max,
+      probability_of_wait: waitEstimate.probability_of_wait,
+      status: waitEstimate.status,
+    },
     waiting_patients: entriesRes.rows,
   };
 }

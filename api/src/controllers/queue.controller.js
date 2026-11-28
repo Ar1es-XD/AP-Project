@@ -1,4 +1,5 @@
 import * as queueService from '../services/queue.service.js';
+import { addSubscriber, broadcastQueueEvent } from '../lib/queueEvents.js';
 
 /**
  * Check a patient into an active OPD Queue
@@ -14,6 +15,13 @@ export async function joinQueue(req, res, next) {
       department_id,
       patient_id,
       priority,
+    });
+
+    broadcastQueueEvent(department_id, 'QUEUE_JOINED', {
+      entry_id: entry.entry_id,
+      token_display: entry.token_display,
+      priority: entry.priority,
+      joined_at: entry.joined_at,
     });
 
     res.status(201).json({
@@ -72,6 +80,13 @@ export async function callNext(req, res, next) {
       });
     }
 
+    broadcastQueueEvent(department_id, 'PATIENT_CALLED', {
+      token_display: result.called_patient.token_display,
+      room_number: result.room_number,
+      doctor_id: result.doctor_id,
+      timestamp: new Date().toISOString(),
+    });
+
     res.status(200).json(result);
   } catch (err) {
     next(err);
@@ -100,6 +115,13 @@ export async function transitionStatus(req, res, next) {
       doctor_id,
     });
 
+    broadcastQueueEvent(updatedEntry.department_id, 'STATUS_TRANSITIONED', {
+      entry_id: updatedEntry.entry_id,
+      token_display: updatedEntry.token_display,
+      status: updatedEntry.status,
+      timestamp: new Date().toISOString(),
+    });
+
     res.status(200).json({
       message: `Status transitioned successfully to ${updatedEntry.status}`,
       entry: updatedEntry,
@@ -107,4 +129,57 @@ export async function transitionStatus(req, res, next) {
   } catch (err) {
     next(err);
   }
+}
+
+/**
+ * Stream real-time queue events for a department via SSE
+ * GET /api/v1/queues/events?department_id=UUID
+ */
+export function streamQueueEvents(req, res) {
+  const { department_id } = req.query;
+
+  if (!department_id) {
+    return res.status(400).json({
+      error: { code: 'VALIDATION_ERROR', message: 'department_id query parameter is required' },
+    });
+  }
+
+  // Set HTTP headers for Server-Sent Events
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache',
+    'Connection': 'keep-alive',
+  });
+
+  // Send initial connected event
+  res.write(`event: CONNECTED\ndata: ${JSON.stringify({ status: 'connected', department_id })}\n\n`);
+
+  addSubscriber(department_id, res);
+}
+
+
+/**
+ * Stream real-time queue events for a department via SSE
+ * GET /api/v1/queues/events?department_id=UUID
+ */
+export function streamQueueEvents(req, res) {
+  const { department_id } = req.query;
+
+  if (!department_id) {
+    return res.status(400).json({
+      error: { code: 'VALIDATION_ERROR', message: 'department_id query parameter is required' },
+    });
+  }
+
+  // Set HTTP headers for Server-Sent Events
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache',
+    'Connection': 'keep-alive',
+  });
+
+  // Send initial connected event
+  res.write(`event: CONNECTED\ndata: ${JSON.stringify({ status: 'connected', department_id })}\n\n`);
+
+  addSubscriber(department_id, res);
 }

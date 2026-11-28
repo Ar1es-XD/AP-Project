@@ -1,6 +1,9 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import { joinQueueSchema } from '../src/middleware/queueValidation.js';
+import { getWaitTimeEstimation } from '../src/services/analytics.service.js';
+import { addSubscriber, broadcastQueueEvent } from '../src/lib/queueEvents.js';
 
 describe('OPD Queue Unit Tests (Person B - Day 3)', () => {
 
@@ -132,6 +135,90 @@ describe('OPD Queue Unit Tests (Person B - Day 3)', () => {
 
     it('should REJECT transition from terminal state COMPLETED', () => {
       assert.equal(isValidTransition('COMPLETED', 'WAITING'), false);
+    });
+  });
+
+  // Test 4: Wait-Time Analytics Graceful Fallback (Day 4)
+  describe('Wait-Time Analytics Service (FastAPI / Fallback)', () => {
+    const validDeptId = 'c7a8b9e0-3d21-4f56-8a90-123456789abc';
+
+    it('should calculate local fallback estimates when analytics service is offline', async () => {
+      const estimate = await getWaitTimeEstimation({
+        departmentId: validDeptId,
+        activeDoctors: 2,
+        queueDepth: 4,
+      });
+
+      assert.equal(estimate.department_id, validDeptId);
+      assert.equal(estimate.expected_wait_minutes_min >= 0, true);
+      assert.equal(estimate.expected_wait_minutes_max >= estimate.expected_wait_minutes_min, true);
+      assert.equal(typeof estimate.system_utilization, 'number');
+    });
+
+    it('should return 0 minutes minimum when queue is empty', async () => {
+      const estimate = await getWaitTimeEstimation({
+        departmentId: validDeptId,
+        activeDoctors: 1,
+        queueDepth: 0,
+      });
+
+      assert.equal(estimate.expected_wait_minutes_min, 0);
+      assert.equal(estimate.probability_of_wait, 0.0);
+    });
+  });
+
+  // Test 5: Server-Sent Events (SSE) Event Broadcasting (Day 4)
+  describe('Real-Time Queue Event Broadcasting (SSE)', () => {
+    const deptA = 'c7a8b9e0-3d21-4f56-8a90-123456789abc';
+    const deptB = 'f47ac10b-58cc-4372-a567-0e02b2c3d479';
+
+    // Mock Express Response object conforming to SSE write stream
+    class MockSseResponse extends EventEmitter {
+      constructor() {
+        super();
+        this.chunks = [];
+      }
+      write(chunk) {
+        this.chunks.push(chunk);
+      }
+    }
+
+    it('should broadcast events strictly to subscribers of the matching department', () => {
+      const clientDeptA = new MockSseResponse();
+      const clientDeptB = new MockSseResponse();
+
+      addSubscriber(deptA, clientDeptA);
+      addSubscriber(deptB, clientDeptB);
+
+      // Broadcast an event only to department A
+      broadcastQueueEvent(deptA, 'PATIENT_CALLED', {
+        token_display: 'CARD-001',
+        room_number: 'Room 3',
+      });
+
+      // Client A should receive the formatted SSE packet
+      assert.equal(clientDeptA.chunks.length, 1);
+      assert.match(clientDeptA.chunks[0], /event: PATIENT_CALLED/);
+      assert.match(clientDeptA.chunks[0], /CARD-001/);
+
+      // Client B (listening to department B) must receive ZERO events
+      assert.equal(clientDeptB.chunks.length, 0);
+
+      // Clean up mock connections
+      clientDeptA.emit('close');
+      clientDeptB.emit('close');
+    });
+
+    it('should clean up disconnected subscribers when connection closes', () => {
+      const client = new MockSseResponse();
+      addSubscriber(deptA, client);
+
+      // Close the connection
+      client.emit('close');
+
+      // Subsequent broadcast should not fail or send to the closed client
+      broadcastQueueEvent(deptA, 'QUEUE_JOINED', { token_display: 'CARD-002' });
+      assert.equal(client.chunks.length, 0);
     });
   });
 

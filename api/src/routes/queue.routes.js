@@ -30,7 +30,13 @@ queueRouter.post(
   queueController.transitionStatus
 );
 
-// 4. View active queue status by ID
+// 4. Stream real-time queue events for department display boards
+queueRouter.get(
+  '/events',
+  queueController.streamQueueEvents
+);
+
+// 5. View active queue status by ID
 queueRouter.get(
   '/:id',
   queueController.getQueue
