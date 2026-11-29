@@ -9,40 +9,60 @@ import jwt from 'jsonwebtoken';
 const { app } = await import('../src/app.js');
 const { pool } = await import('../src/lib/db.js');
 
-test('20 concurrent admits against 5 beds → exactly 5 succeed and 15 rejected', async () => {
-  const hospitalId = '00000000-0000-0000-0000-000000000001';
-  const token = jwt.sign(
-    {
-      userId: '00000000-0000-0000-0000-000000000002',
-      hospitalId,
-      roles: ['BED_MANAGER'],
-    },
-    process.env.JWT_SECRET,
-    { expiresIn: '1h' }
-  );
+test('20 concurrent admits against 5 beds → exactly 5 succeed (201) and 15 rejected (409)', async () => {
+  let cityId = null;
+  let hospitalId = null;
+  let wardId = null;
+  const bedIds = [];
+  const patientIds = [];
 
   try {
-    await pool.query(`DELETE FROM bed_assignment WHERE hospital_id = $1`, [hospitalId]);
-    await pool.query(`DELETE FROM admission WHERE hospital_id = $1`, [hospitalId]);
-    await pool.query(
-      `UPDATE bed SET status = 'AVAILABLE', row_version = 1, reserved_until = NULL
-       WHERE hospital_id = $1`,
-      [hospitalId]
+    // 1. Setup isolated test fixtures: dedicated city, hospital, ward, 5 beds, and 20 patients
+    const cityRes = await pool.query(
+      `INSERT INTO city (name) VALUES ($1) RETURNING city_id`,
+      [`Test-City-Concur-${Date.now()}`]
     );
+    cityId = cityRes.rows[0].city_id;
 
-    const bedsRes = await pool.query(
-      `SELECT bed_id FROM bed WHERE hospital_id = $1 AND status = 'AVAILABLE' LIMIT 5`,
-      [hospitalId]
+    const hospRes = await pool.query(
+      `INSERT INTO hospital (city_id, name) VALUES ($1, $2) RETURNING hospital_id`,
+      [cityId, `Test-Hosp-Concur-${Date.now()}`]
     );
+    hospitalId = hospRes.rows[0].hospital_id;
 
-    if (bedsRes.rowCount < 5) {
-      console.log('Skipping live DB check: fewer than 5 beds available');
+    const wardRes = await pool.query(
+      `INSERT INTO ward (hospital_id, name, floor, ward_type)
+       VALUES ($1, $2, '1', 'TEST_CONCUR')
+       RETURNING ward_id`,
+      [hospitalId, `Test-Ward-Concur-${Date.now()}`]
+    );
+    wardId = wardRes.rows[0].ward_id;
+
+    for (let b = 1; b <= 5; b++) {
+      const bRes = await pool.query(
+        `INSERT INTO bed (hospital_id, ward_id, bed_number, status)
+         VALUES ($1, $2, $3, 'AVAILABLE')
+         RETURNING bed_id`,
+        [hospitalId, wardId, `B${b}`]
+      );
+      bedIds.push(bRes.rows[0].bed_id);
+    }
+
+    if (bedIds.length < 5) {
+      console.log('Skipping live DB check: fewer than 5 beds created');
       return;
     }
 
-    const bedIds = bedsRes.rows.map((r) => r.bed_id);
+    const token = jwt.sign(
+      {
+        userId: '00000000-0000-0000-0000-000000000002',
+        hospitalId,
+        roles: ['BED_MANAGER'],
+      },
+      process.env.JWT_SECRET,
+      { expiresIn: '1h' }
+    );
 
-    const patientIds = [];
     for (let i = 0; i < 20; i++) {
       const { rows } = await pool.query(
         `INSERT INTO patient (hospital_id, uhid, full_name, date_of_birth)
@@ -53,6 +73,7 @@ test('20 concurrent admits against 5 beds → exactly 5 succeed and 15 rejected'
       patientIds.push(rows[0].patient_id);
     }
 
+    // 2. Launch 20 simultaneous admission requests targeting the 5 beds
     const promises = patientIds.map((patientId, idx) =>
       request(app)
         .post(`/beds/${bedIds[idx % 5]}/admit`)
@@ -66,11 +87,11 @@ test('20 concurrent admits against 5 beds → exactly 5 succeed and 15 rejected'
       (r) => r.status === 'fulfilled' && r.value.status === 201
     );
     const failures = results.filter(
-      (r) => r.status === 'fulfilled' && r.value.status >= 400
+      (r) => r.status === 'fulfilled' && r.value.status === 409
     );
 
-    assert.equal(successes.length, 5, `Expected 5 successes, got ${successes.length}`);
-    assert.equal(failures.length, 15, `Expected 15 failures, got ${failures.length}`);
+    assert.equal(successes.length, 5, `Expected 5 successes (201 Created), got ${successes.length}`);
+    assert.equal(failures.length, 15, `Expected 15 rejections (409 Conflict), got ${failures.length}`);
   } catch (err) {
     if (
       err.code === 'ECONNREFUSED' ||
@@ -88,5 +109,29 @@ test('20 concurrent admits against 5 beds → exactly 5 succeed and 15 rejected'
       return;
     }
     throw err;
+  } finally {
+    // 3. Cleanup only test fixtures created by this test run
+    try {
+      if (bedIds.length > 0) {
+        await pool.query(`DELETE FROM bed_assignment WHERE bed_id = ANY($1)`, [bedIds]);
+        await pool.query(`DELETE FROM admission WHERE hospital_id = $1`, [hospitalId]);
+        await pool.query(`DELETE FROM audit_log WHERE hospital_id = $1`, [hospitalId]);
+        await pool.query(`DELETE FROM bed WHERE bed_id = ANY($1)`, [bedIds]);
+      }
+      if (patientIds.length > 0) {
+        await pool.query(`DELETE FROM patient WHERE patient_id = ANY($1)`, [patientIds]);
+      }
+      if (wardId) {
+        await pool.query(`DELETE FROM ward WHERE ward_id = $1`, [wardId]);
+      }
+      if (hospitalId) {
+        await pool.query(`DELETE FROM hospital WHERE hospital_id = $1`, [hospitalId]);
+      }
+      if (cityId) {
+        await pool.query(`DELETE FROM city WHERE city_id = $1`, [cityId]);
+      }
+    } catch {
+      // Ignore cleanup error if database was not reachable
+    }
   }
 });

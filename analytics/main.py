@@ -110,6 +110,6 @@ def estimate_wait_time(payload: EstimateRequest):
 
 try:
     from routers.bed_router import router as bed_router
-    app.include_router(bed_router)
+    app.include_router(bed_router, dependencies=[Depends(verify_shared_secret)])
 except ImportError:
     pass

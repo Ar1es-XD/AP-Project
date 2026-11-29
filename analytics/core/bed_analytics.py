@@ -21,6 +21,9 @@ def calculate_turnover(total_beds: int, stay_durations_hours: List[float]) -> Di
     if total_beds <= 0:
         raise ValueError("total_beds must be greater than 0")
 
+    if any(h < 0 or not math.isfinite(h) for h in stay_durations_hours):
+        raise ValueError("stay_durations_hours elements must be non-negative finite numbers")
+
     if not stay_durations_hours:
         return {
             "total_beds": total_beds,
@@ -81,6 +84,8 @@ def forecast_depletion(
         raise ValueError("occupied_beds cannot be negative")
     if admission_rate < 0 or discharge_rate < 0:
         raise ValueError("admission_rate and discharge_rate cannot be negative")
+    if not math.isfinite(admission_rate) or not math.isfinite(discharge_rate):
+        raise ValueError("admission_rate and discharge_rate must be finite numbers")
 
     available_beds = total_beds - occupied_beds
 
@@ -112,12 +117,14 @@ def forecast_depletion(
         }
 
     # 3. Time to exhaustion in hours
-    hours_until_full = round(available_beds / net_rate, 2)
-    surge_warning = hours_until_full < 4.0
+    raw_hours = available_beds / net_rate
+    hours_until_full = round(raw_hours, 2)
+    # Strictly less than 4 hours triggers surge warning (4.0 exactly is outside the warning)
+    surge_warning = raw_hours < 4.0
 
-    if hours_until_full < 2.0:
+    if raw_hours < 2.0:
         risk = "HIGH"
-    elif hours_until_full < 6.0:
+    elif raw_hours < 6.0:
         risk = "MODERATE"
     else:
         risk = "ELEVATED"

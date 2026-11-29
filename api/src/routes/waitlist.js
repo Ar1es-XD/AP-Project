@@ -33,6 +33,33 @@ router.post('/', requireRole('BED_MANAGER', 'NURSE', 'FRONT_DESK'), async (req, 
       return res.status(400).json({ error: { code: 'Bad_Request', message: 'patientId is required' } });
     }
 
+    // Verify patient belongs to the authenticated user's hospital tenant
+    const patientRes = await pool.query(
+      `SELECT patient_id, hospital_id FROM patient WHERE patient_id = $1`,
+      [patientId]
+    );
+
+    if (patientRes.rowCount === 0) {
+      return res.status(404).json({ error: { code: 'Not_Found', message: 'Patient not found' } });
+    }
+
+    if (patientRes.rows[0].hospital_id !== hospitalId) {
+      return res.status(403).json({
+        error: { code: 'Cross_Hospital_Forbidden', message: 'Patient belongs to another hospital tenant' },
+      });
+    }
+
+    // Verify preferred ward belongs to user's hospital if provided
+    if (preferredWardId) {
+      const wardRes = await pool.query(
+        `SELECT ward_id FROM ward WHERE ward_id = $1 AND hospital_id = $2`,
+        [preferredWardId, hospitalId]
+      );
+      if (wardRes.rowCount === 0) {
+        return res.status(400).json({ error: { code: 'Bad_Request', message: 'Invalid preferredWardId for this hospital' } });
+      }
+    }
+
     const { rows } = await pool.query(
       `INSERT INTO waitlist
          (hospital_id, patient_id, preferred_ward_id, priority, requested_by, notes)
