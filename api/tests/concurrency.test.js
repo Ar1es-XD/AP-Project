@@ -13,11 +13,12 @@ test('20 concurrent admits against 5 beds → exactly 5 succeed (201) and 15 rej
   let cityId = null;
   let hospitalId = null;
   let wardId = null;
+  let userId = null;
   const bedIds = [];
   const patientIds = [];
 
   try {
-    // 1. Setup isolated test fixtures: dedicated city, hospital, ward, 5 beds, and 20 patients
+    // 1. Setup isolated test fixtures: dedicated city, hospital, ward, user, 5 beds, and 20 patients
     const cityRes = await pool.query(
       `INSERT INTO city (name) VALUES ($1) RETURNING city_id`,
       [`Test-City-Concur-${Date.now()}`]
@@ -38,6 +39,14 @@ test('20 concurrent admits against 5 beds → exactly 5 succeed (201) and 15 rej
     );
     wardId = wardRes.rows[0].ward_id;
 
+    const userRes = await pool.query(
+      `INSERT INTO app_user (email, full_name, password_hash)
+       VALUES ($1, $2, $3)
+       RETURNING user_id`,
+      [`test-concur-${Date.now()}@hospital.test`, 'Test Bed Manager', 'dummy_hash']
+    );
+    userId = userRes.rows[0].user_id;
+
     for (let b = 1; b <= 5; b++) {
       const bRes = await pool.query(
         `INSERT INTO bed (hospital_id, ward_id, bed_number, status)
@@ -55,7 +64,7 @@ test('20 concurrent admits against 5 beds → exactly 5 succeed (201) and 15 rej
 
     const token = jwt.sign(
       {
-        userId: '00000000-0000-0000-0000-000000000002',
+        userId,
         hospitalId,
         roles: ['BED_MANAGER'],
       },
@@ -114,8 +123,12 @@ test('20 concurrent admits against 5 beds → exactly 5 succeed (201) and 15 rej
     try {
       if (bedIds.length > 0) {
         await pool.query(`DELETE FROM bed_assignment WHERE bed_id = ANY($1)`, [bedIds]);
+      }
+      if (hospitalId) {
         await pool.query(`DELETE FROM admission WHERE hospital_id = $1`, [hospitalId]);
         await pool.query(`DELETE FROM audit_log WHERE hospital_id = $1`, [hospitalId]);
+      }
+      if (bedIds.length > 0) {
         await pool.query(`DELETE FROM bed WHERE bed_id = ANY($1)`, [bedIds]);
       }
       if (patientIds.length > 0) {
@@ -129,6 +142,9 @@ test('20 concurrent admits against 5 beds → exactly 5 succeed (201) and 15 rej
       }
       if (cityId) {
         await pool.query(`DELETE FROM city WHERE city_id = $1`, [cityId]);
+      }
+      if (userId) {
+        await pool.query(`DELETE FROM app_user WHERE user_id = $1`, [userId]);
       }
     } catch {
       // Ignore cleanup error if database was not reachable
