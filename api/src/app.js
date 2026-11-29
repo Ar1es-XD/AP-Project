@@ -6,6 +6,10 @@ import { apiLimiter } from './middleware/rate-limit.js';
 import { errorHandler } from './middleware/error.js';
 import { apiV1Router } from './routes/index.js';
 import { logger } from './lib/logger.js';
+import bedsRouter from './routes/beds.js';
+import waitlistRouter from './routes/waitlist.js';
+import housekeepingRouter from './routes/housekeeping.js';
+import adminRouter from './routes/admin.js';
 
 export const app = express();
 
@@ -45,10 +49,16 @@ app.get('/health', (req, res) => {
   });
 });
 
-// Stage 7: Mount Core API v1 Routes
+// Stage 7: Person A Inpatient & Bed Management Routes
+app.use('/beds', bedsRouter);
+app.use('/waitlist', waitlistRouter);
+app.use('/housekeeping', housekeepingRouter);
+app.use('/admin', adminRouter);
+
+// Stage 8: Mount Core API v1 Routes
 app.use('/api/v1', apiV1Router);
 
-// Stage 8: 404 Catch-All Handler
+// Stage 9: 404 Catch-All Handler
 app.use((req, res) => {
   res.status(404).json({
     error: {
@@ -58,5 +68,5 @@ app.use((req, res) => {
   });
 });
 
-// Stage 9: Centralized Error Handler
+// Stage 10: Centralized Error Handler
 app.use(errorHandler);
