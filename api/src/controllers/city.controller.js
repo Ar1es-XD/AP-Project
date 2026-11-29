@@ -2,9 +2,12 @@ import { z } from 'zod';
 import {
   getCityCapacityOverview,
   dispatchReferral,
+  notifyReferralDispatched,
   listReferrals,
   updateReferralStatus,
 } from '../services/city.service.js';
+
+const pageInteger = (min, max) => z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(min).max(max));
 
 const dispatchReferralSchema = z.object({
   destinationHospitalId: z.string().uuid('Invalid destination hospital UUID'),
@@ -22,8 +25,8 @@ const updateReferralSchema = z.object({
 
 export async function getCityCapacityController(req, res, next) {
   try {
-    const cityId = req.query.cityId || null;
-    const hospitalId = req.query.hospitalId || null;
+    const cityId = z.string().uuid().optional().parse(req.query.cityId);
+    const hospitalId = z.string().uuid().optional().parse(req.query.hospitalId);
 
     const data = await getCityCapacityOverview({ cityId, hospitalId });
     res.status(200).json({
@@ -49,22 +52,15 @@ export async function dispatchReferralController(req, res, next) {
       });
     }
 
-    const referral = await dispatchReferral({
-      originHospitalId,
-      destinationHospitalId: validated.destinationHospitalId,
-      patientId: validated.patientId,
-      reason: validated.reason,
-      priority: validated.priority,
-      expiresHours: validated.expiresHours,
-      notes: validated.notes,
-      actorId: req.user?.userId || null,
-      requestId: req.id || null,
+    const { replay, status, body } = await req.runIdempotently(async client => {
+      const referral = await dispatchReferral({
+        ...validated, originHospitalId, actorId: req.user.userId, requestId: req.auditId,
+      }, client);
+      return { status: 201, body: { status: 'success', data: referral } };
     });
-
-    res.status(201).json({
-      status: 'success',
-      data: referral,
-    });
+    if (replay) res.setHeader('X-Cache', 'HIT');
+    else notifyReferralDispatched(body.data);
+    res.status(status).json(body);
   } catch (err) {
     next(err);
   }
@@ -72,12 +68,11 @@ export async function dispatchReferralController(req, res, next) {
 
 export async function listReferralsController(req, res, next) {
   try {
-    const isCityViewer = req.user?.roles?.includes('CITY_VIEWER');
-    const hospitalId = isCityViewer ? req.query.hospitalId || null : req.user?.hospitalId;
+    const hospitalId = z.string().uuid().parse(req.user?.hospitalId);
     const status = req.query.status || null;
     const direction = req.query.direction || 'all';
-    const limit = Number.parseInt(req.query.limit, 10) || 50;
-    const offset = Number.parseInt(req.query.offset, 10) || 0;
+    const limit = pageInteger(1, 100).default(50).parse(req.query.limit);
+    const offset = pageInteger(0, Number.MAX_SAFE_INTEGER).default(0).parse(req.query.offset);
 
     const result = await listReferrals({
       hospitalId,
@@ -103,7 +98,7 @@ export async function listReferralsController(req, res, next) {
 
 export async function updateReferralStatusController(req, res, next) {
   try {
-    const { id } = req.params;
+    const id = z.string().uuid().parse(req.params.id);
     const validated = updateReferralSchema.parse(req.body);
     const hospitalId = req.user?.hospitalId || null;
 
@@ -113,7 +108,7 @@ export async function updateReferralStatusController(req, res, next) {
       status: validated.status,
       actorId: req.user?.userId || null,
       notes: validated.notes || null,
-      requestId: req.id || null,
+      requestId: req.auditId || null,
     });
 
     res.status(200).json({

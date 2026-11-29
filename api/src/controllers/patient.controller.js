@@ -1,3 +1,4 @@
+import { ForbiddenError } from '../lib/errors.js';
 import { z } from 'zod';
 import {
   registerPatient,
@@ -16,6 +17,7 @@ const registerPatientSchema = z.object({
 });
 
 const searchPatientsSchema = z.object({
+  hospitalId: z.string().uuid().optional(),
   q: z.string().optional(),
   phone: z.string().optional(),
   uhid: z.string().optional(),
@@ -31,7 +33,8 @@ const mergeSchema = z.object({
 export async function registerPatientController(req, res, next) {
   try {
     const validated = registerPatientSchema.parse(req.body);
-    const hospitalId = validated.hospitalId || req.user?.hospitalId;
+    const hospitalId = req.user?.hospitalId;
+    if (validated.hospitalId && validated.hospitalId.toLowerCase() !== hospitalId) throw new ForbiddenError();
 
     if (!hospitalId) {
       return res.status(400).json({
@@ -49,7 +52,7 @@ export async function registerPatientController(req, res, next) {
       sex: validated.sex,
       phoneE164: validated.phoneE164,
       actorId: req.user?.userId || null,
-      requestId: req.id || null,
+      requestId: req.auditId || null,
       allowDuplicatePhone: validated.allowDuplicatePhone,
     });
 
@@ -65,7 +68,8 @@ export async function registerPatientController(req, res, next) {
 export async function searchPatientsController(req, res, next) {
   try {
     const queryParams = searchPatientsSchema.parse(req.query);
-    const hospitalId = req.query.hospitalId || req.user?.hospitalId;
+    const hospitalId = req.user?.hospitalId;
+    if (queryParams.hospitalId && queryParams.hospitalId.toLowerCase() !== hospitalId) throw new ForbiddenError();
 
     if (!hospitalId) {
       return res.status(400).json({
@@ -102,7 +106,7 @@ export async function searchPatientsController(req, res, next) {
 export async function getPatientByIdController(req, res, next) {
   try {
     const { id } = req.params;
-    const hospitalId = req.user?.roles?.includes('CITY_VIEWER') ? null : req.user?.hospitalId;
+    const hospitalId = req.user?.hospitalId;
     const patient = await getPatientById(id, hospitalId);
 
     res.status(200).json({

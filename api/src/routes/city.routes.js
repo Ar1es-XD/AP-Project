@@ -31,7 +31,7 @@ cityRouter.post(
 // 3. List active & historical referrals
 cityRouter.get(
   '/referrals',
-  requireRole('BED_MANAGER', 'DOCTOR', 'HOSPITAL_ADMIN', 'CITY_VIEWER'),
+  requireRole('BED_MANAGER', 'DOCTOR', 'HOSPITAL_ADMIN'),
   listReferralsController
 );
 

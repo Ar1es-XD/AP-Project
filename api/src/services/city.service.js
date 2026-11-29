@@ -60,6 +60,7 @@ export async function getCityCapacityOverview({ cityId = null, hospitalId = null
       acc.available_beds += Number(h.available_beds || 0);
       acc.occupied_beds += Number(h.occupied_beds || 0);
       acc.icu_total_beds += Number(h.icu_total_beds || 0);
+      acc.icu_occupied_beds += Number(h.icu_occupied_beds || 0);
       acc.icu_available_beds += Number(h.icu_available_beds || 0);
       acc.active_queue_count += Number(h.active_queue_count || 0);
       acc.live_doctors_count += Number(h.live_doctors_count || 0);
@@ -71,6 +72,7 @@ export async function getCityCapacityOverview({ cityId = null, hospitalId = null
       available_beds: 0,
       occupied_beds: 0,
       icu_total_beds: 0,
+      icu_occupied_beds: 0,
       icu_available_beds: 0,
       active_queue_count: 0,
       live_doctors_count: 0,
@@ -84,7 +86,7 @@ export async function getCityCapacityOverview({ cityId = null, hospitalId = null
 
   regionalSummary.regional_icu_occupancy_rate =
     regionalSummary.icu_total_beds > 0
-      ? Number(((regionalSummary.icu_total_beds - regionalSummary.icu_available_beds) / regionalSummary.icu_total_beds).toFixed(4))
+      ? Number((regionalSummary.icu_occupied_beds / regionalSummary.icu_total_beds).toFixed(4))
       : 0;
 
   return {
@@ -106,7 +108,7 @@ export async function dispatchReferral({
   notes = null,
   actorId = null,
   requestId = null,
-}) {
+}, transactionClient = null) {
   if (!originHospitalId || !destinationHospitalId || !patientId || !reason) {
     throw new BadRequestError('originHospitalId, destinationHospitalId, patientId, and reason are required');
   }
@@ -115,26 +117,26 @@ export async function dispatchReferral({
     throw new BadRequestError('Referral destination must be a different hospital facility');
   }
 
-  // 1. Verify patient exists and belongs to origin hospital
-  const patientCheck = await query(
-    `SELECT patient_id, full_name, uhid FROM patient WHERE patient_id = $1 AND hospital_id = $2`,
-    [patientId, originHospitalId]
-  );
+  const run = async client => {
+    // 1. Verify patient exists and belongs to origin hospital
+    const patientCheck = await client.query(
+      `SELECT patient_id, full_name, uhid FROM patient WHERE patient_id = $1 AND hospital_id = $2`,
+      [patientId, originHospitalId]
+    );
 
-  if (patientCheck.rows.length === 0) {
-    throw new NotFoundError('Patient not found in origin hospital');
-  }
+    if (patientCheck.rows.length === 0) {
+      throw new NotFoundError('Patient not found in origin hospital');
+    }
 
-  // 2. Verify destination hospital exists
-  const destCheck = await query(`SELECT hospital_id, name FROM hospital WHERE hospital_id = $1`, [
-    destinationHospitalId,
-  ]);
+    // 2. Verify destination hospital exists
+    const destCheck = await client.query(`SELECT hospital_id, name FROM hospital WHERE hospital_id = $1`, [
+      destinationHospitalId,
+    ]);
 
-  if (destCheck.rows.length === 0) {
-    throw new NotFoundError('Destination hospital does not exist');
-  }
+    if (destCheck.rows.length === 0) {
+      throw new NotFoundError('Destination hospital does not exist');
+    }
 
-  return await withTransaction(async (client) => {
     const expiresInterval = `${Number.parseInt(expiresHours, 10) || 24} hours`;
 
     const insertSql = `
@@ -190,14 +192,20 @@ export async function dispatchReferral({
       requestId,
     });
 
-    emitDomainEvent(DOMAIN_EVENTS.REFERRAL_DISPATCHED, {
-      referralId: referral.referral_id,
-      originHospitalId,
-      destinationHospitalId,
-      patientId,
-    });
-
     return referral;
+  };
+  if (transactionClient) return run(transactionClient);
+  const referral = await withTransaction(run);
+  notifyReferralDispatched(referral);
+  return referral;
+}
+
+export function notifyReferralDispatched(referral) {
+  emitDomainEvent(DOMAIN_EVENTS.REFERRAL_DISPATCHED, {
+    referralId: referral.referral_id,
+    originHospitalId: referral.origin_hospital_id,
+    destinationHospitalId: referral.destination_hospital_id,
+    patientId: referral.patient_id,
   });
 }
 
@@ -240,7 +248,7 @@ export async function listReferrals({
   params.push(limit, offset);
 
   const sql = `
-    SELECT
+    WITH matches AS (SELECT
       r.referral_id,
       r.origin_hospital_id,
       oh.name AS origin_hospital_name,
@@ -255,21 +263,25 @@ export async function listReferrals({
       r.notes,
       r.created_at,
       r.expires_at,
-      r.updated_at,
-      COUNT(*) OVER() AS total_count
+      r.updated_at
     FROM referral r
     JOIN hospital oh ON oh.hospital_id = r.origin_hospital_id
     JOIN hospital dh ON dh.hospital_id = r.destination_hospital_id
     JOIN patient p ON p.patient_id = r.patient_id
     ${whereClause}
-    ORDER BY r.created_at DESC
-    LIMIT ${limitParam} OFFSET ${offsetParam}
+    ), page AS (
+      SELECT * FROM matches ORDER BY created_at DESC, referral_id
+      LIMIT ${limitParam} OFFSET ${offsetParam}
+    )
+    SELECT page.*, counts.total_count
+    FROM (SELECT count(*) AS total_count FROM matches) counts LEFT JOIN page ON true
+    ORDER BY page.created_at DESC, page.referral_id
   `;
 
   const res = await query(sql, params);
   const total = res.rows.length > 0 ? Number.parseInt(res.rows[0].total_count, 10) : 0;
 
-  const referrals = res.rows.map((row) => {
+  const referrals = res.rows.filter(row => row.referral_id).map((row) => {
     const { total_count, ...data } = row;
     return data;
   });
@@ -300,7 +312,7 @@ export async function updateReferralStatus({
     const checkRes = await client.query(
       `SELECT referral_id, origin_hospital_id, destination_hospital_id, status, expires_at
        FROM referral
-       WHERE referral_id = $1`,
+       WHERE referral_id = $1 FOR UPDATE`,
       [referralId]
     );
 
@@ -309,10 +321,13 @@ export async function updateReferralStatus({
       throw new NotFoundError('Referral record not found');
     }
 
-    if (referral.status !== 'PENDING' && status !== 'COMPLETED') {
+    if (referral.status !== (status === 'COMPLETED' ? 'ACCEPTED' : 'PENDING')) {
       throw new BadRequestError(`Cannot update referral in '${referral.status}' state`);
     }
 
+    if (!hospitalId || ![referral.origin_hospital_id, referral.destination_hospital_id].includes(hospitalId)) {
+      throw new ForbiddenError('A participating hospital is required');
+    }
     // Role-based action checks
     if (status === 'ACCEPTED' || status === 'REJECTED') {
       if (hospitalId && referral.destination_hospital_id !== hospitalId) {
@@ -330,11 +345,12 @@ export async function updateReferralStatus({
            reviewed_by = $2,
            notes = COALESCE($3, notes),
            updated_at = NOW()
-       WHERE referral_id = $4
+       WHERE referral_id = $4 AND ($1 <> 'ACCEPTED' OR expires_at > clock_timestamp())
        RETURNING *`,
       [status, actorId, notes, referralId]
     );
 
+    if (!updateRes.rowCount) throw new BadRequestError('Referral has expired');
     const updated = updateRes.rows[0];
 
     await writeAudit(client, {

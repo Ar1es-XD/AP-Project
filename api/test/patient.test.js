@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateUHID } from '../src/services/patient.service.js';
@@ -16,18 +17,17 @@ test('generateUHID produces formatted identifier with date prefix', async () => 
   assert.match(uhid, regex);
 });
 
-test('generateUHID produces distinct identifiers across calls', async () => {
-  const hospitalId = '11111111-1111-1111-1111-111111111111';
-  const mockClient = {
-    async query() {
-      return { rows: [] };
-    },
-  };
-
-  const uhids = new Set();
-  for (let i = 0; i < 20; i++) {
-    const u = await generateUHID(hospitalId, mockClient);
-    uhids.add(u);
-  }
-  assert.equal(uhids.size, 20);
+test('generateUHID retries an existing identifier', async t => {
+  const bytes = ['aa11', 'bb22'];
+  t.mock.method(crypto, 'randomBytes', () => Buffer.from(bytes.shift(), 'hex'));
+  const checked = [];
+  const client = { async query(sql, [hospital, candidate]) {
+    checked.push(candidate);
+    return { rows: candidate.endsWith('-AA11') ? [{}] : [] };
+  }};
+  const result = await generateUHID('hospital', client);
+  assert.equal(checked.length, 2);
+  assert.match(checked[0], /-AA11$/);
+  assert.match(result, /-BB22$/);
+  assert.equal(result, checked[1]);
 });

@@ -49,7 +49,6 @@ export function errorHandler(err, req, res, next) {
       error: {
         code: 'Unique_Violation',
         message: 'A duplicate record already exists with the provided unique identifier.',
-        details: err.detail || null,
       },
     });
   }
@@ -60,7 +59,6 @@ export function errorHandler(err, req, res, next) {
       error: {
         code: 'Foreign_Key_Violation',
         message: 'Referenced entity does not exist.',
-        details: err.detail || null,
       },
     });
   }
@@ -70,7 +68,7 @@ export function errorHandler(err, req, res, next) {
   const isServerFault = statusCode >= 500;
 
   if (isServerFault) {
-    logger.error({ err, reqId: req.id, url: req.originalUrl }, 'Unhandled internal server error');
+    logger.error({ err, reqId: req.id, url: req.path }, 'Unhandled internal server error');
   }
 
   return res.status(statusCode).json({

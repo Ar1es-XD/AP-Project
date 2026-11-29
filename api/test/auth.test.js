@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { pool } from '../src/lib/db.js';
 import jwt from 'jsonwebtoken';
 import { hashPassword } from '../src/services/auth.service.js';
 import { authGuard, requireRole, requireHospital } from '../src/middleware/auth.js';
@@ -60,8 +61,10 @@ test('authGuard rejects malformed token', () => {
   assert.equal(jsonBody.error.code, 'Invalid_Token');
 });
 
-test('authGuard accepts valid JWT and attaches user context to request', () => {
+test('authGuard accepts valid JWT and attaches user context to request', async t => {
+  t.mock.method(pool, 'query', async () => ({rows: [{token_version: 2, roles: ['DOCTOR']}]}));
   const payload = {
+    tokenVersion: 2,
     userId: '11111111-1111-1111-1111-111111111111',
     email: 'doctor@metro.org',
     fullName: 'Dr. Gregory House',
@@ -75,7 +78,7 @@ test('authGuard accepts valid JWT and attaches user context to request', () => {
   const res = {};
   let nextCalled = false;
 
-  authGuard(req, res, () => {
+  await authGuard(req, res, () => {
     nextCalled = true;
   });
 

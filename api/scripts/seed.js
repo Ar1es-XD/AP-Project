@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { pool, query, withTransaction } from '../src/lib/db.js';
+import { pool, withTransaction } from '../src/lib/db.js';
 import { hashPassword } from '../src/services/auth.service.js';
 
 const SEED_PASSWORD = process.env.SEED_PASSWORD || 'Password123!';
@@ -9,6 +9,10 @@ async function seed() {
   const passwordHash = await hashPassword(SEED_PASSWORD);
 
   await withTransaction(async (client) => {
+    const db = await client.query('SELECT current_database() AS name');
+    if (!db.rows[0].name.endsWith('_demo') || db.rows[0].name !== process.env.SEED_DEMO_DATABASE) {
+      throw new Error('Set SEED_DEMO_DATABASE to the connected database name, which must end in _demo');
+    }
     // 1. Seed City
     const cityRes = await client.query(
       `INSERT INTO city (name)
@@ -21,16 +25,20 @@ async function seed() {
 
     // 2. Seed 2 Hospitals
     const hosp1Res = await client.query(
-      `INSERT INTO hospital (city_id, name, address, hospital_type)
-       VALUES ($1, 'Metro Memorial Hospital', '100 Medical Center Blvd', 'TERTIARY_CARE')
+      `INSERT INTO hospital (hospital_id, city_id, name, address, hospital_type)
+       VALUES ('6d0782ff-ce96-47a9-815f-80f9a6da03f3', $1, 'Metro Memorial Hospital', '100 Medical Center Blvd', 'TERTIARY_CARE')
+       ON CONFLICT (hospital_id) DO UPDATE SET hospital_id = EXCLUDED.hospital_id
+       WHERE hospital.city_id = EXCLUDED.city_id AND hospital.name = EXCLUDED.name
        RETURNING hospital_id, name`,
       [cityId]
     );
     const hosp1Id = hosp1Res.rows[0].hospital_id;
 
     const hosp2Res = await client.query(
-      `INSERT INTO hospital (city_id, name, address, hospital_type)
-       VALUES ($1, 'St. Jude Regional Healthcare', '450 Northside Ave', 'SECONDARY_CARE')
+      `INSERT INTO hospital (hospital_id, city_id, name, address, hospital_type)
+       VALUES ('929b9371-2a88-4132-931a-fbf71e980963', $1, 'St. Jude Regional Healthcare', '450 Northside Ave', 'SECONDARY_CARE')
+       ON CONFLICT (hospital_id) DO UPDATE SET hospital_id = EXCLUDED.hospital_id
+       WHERE hospital.city_id = EXCLUDED.city_id AND hospital.name = EXCLUDED.name
        RETURNING hospital_id, name`,
       [cityId]
     );
@@ -54,22 +62,27 @@ async function seed() {
 
     // 4. Seed Staff Users & Roles
     const users = [
-      { email: 'frontdesk@metro.org', name: 'Frank Desk', role: 'FRONT_DESK', hosp: hosp1Id, dept: deptMap.Emergency },
-      { email: 'nurse@metro.org', name: 'Nancy Nurse', role: 'NURSE', hosp: hosp1Id, dept: deptMap['General Medicine'] },
-      { email: 'doctor@metro.org', name: 'Dr. Gregory House', role: 'DOCTOR', hosp: hosp1Id, dept: deptMap['General Medicine'] },
-      { email: 'bedmanager@metro.org', name: 'Bob Manager', role: 'BED_MANAGER', hosp: hosp1Id, dept: null },
-      { email: 'admin@metro.org', name: 'Alice Administrator', role: 'HOSPITAL_ADMIN', hosp: hosp1Id, dept: null },
-      { email: 'cityviewer@metro.gov', name: 'Claire CityViewer', role: 'CITY_VIEWER', hosp: hosp1Id, dept: null },
+      { id: '0473c68d-0a84-43e4-a6aa-ac9c2ba7be79', email: 'frontdesk@metro.org', name: 'Frank Desk', role: 'FRONT_DESK', hosp: hosp1Id, dept: deptMap.Emergency },
+      { id: '8a1b53fe-cbb6-4705-8a08-bf8c687a3963', email: 'nurse@metro.org', name: 'Nancy Nurse', role: 'NURSE', hosp: hosp1Id, dept: deptMap['General Medicine'] },
+      { id: '654ff07f-5ebc-4a69-ae24-21d3d5fe1a76', email: 'doctor@metro.org', name: 'Dr. Gregory House', role: 'DOCTOR', hosp: hosp1Id, dept: deptMap['General Medicine'] },
+      { id: 'b1946177-aee9-49cf-a614-a76d196a5327', email: 'bedmanager@metro.org', name: 'Bob Manager', role: 'BED_MANAGER', hosp: hosp1Id, dept: null },
+      { id: 'a110ea71-acfd-4cf2-822b-03b4881f6768', email: 'admin@metro.org', name: 'Alice Administrator', role: 'HOSPITAL_ADMIN', hosp: hosp1Id, dept: null },
+      { id: '3138f514-63d3-4ae1-b539-61dbd851b0be', email: 'cityviewer@metro.gov', name: 'Claire CityViewer', role: 'CITY_VIEWER', hosp: hosp1Id, dept: null },
     ];
 
     for (const u of users) {
       const uRes = await client.query(
-        `INSERT INTO app_user (email, full_name, password_hash, is_active)
-         VALUES ($1, $2, $3, true)
-         ON CONFLICT (email) DO UPDATE SET full_name = EXCLUDED.full_name, password_hash = EXCLUDED.password_hash
+        `INSERT INTO app_user (user_id, email, full_name, password_hash, is_active)
+         VALUES ($4, $1, $2, $3, true)
+         ON CONFLICT (email) DO NOTHING
          RETURNING user_id`,
-        [u.email, u.name, passwordHash]
+        [u.email, u.name, passwordHash, u.id]
       );
+      if (!uRes.rowCount) {
+        const owned = await client.query('SELECT 1 FROM app_user WHERE email=$1 AND user_id=$2', [u.email, u.id]);
+        if (!owned.rowCount) throw new Error('Demo email belongs to an existing account');
+        continue; // Preserve all current role assignments.
+      }
       const userId = uRes.rows[0].user_id;
 
       await client.query(
@@ -79,7 +92,7 @@ async function seed() {
         [userId, u.hosp, u.dept, u.role]
       );
     }
-    console.log(`✅ Seeded 6 Staff Users with default password: ${SEED_PASSWORD}`);
+    console.log(`✅ Seeded ${users.length} staff accounts`);
 
     // 5. Seed Wards and Beds for Hosp 1
     const ward1 = await client.query(
@@ -143,7 +156,7 @@ async function seed() {
 
 seed()
   .catch((err) => {
-    console.error('❌ Seeding failed:', err);
-    process.exit(1);
+    console.error('❌ Seeding failed:', err.message);
+    process.exitCode = 1;
   })
   .finally(() => pool.end());

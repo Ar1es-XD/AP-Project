@@ -48,27 +48,29 @@ export async function registerPatient({
     throw new BadRequestError('hospitalId, fullName, and dateOfBirth are mandatory');
   }
 
-  // 1. Check for duplicate patient in the same hospital
-  if (phoneE164) {
-    const duplicateRes = await query(
-      `SELECT patient_id, uhid, full_name, date_of_birth, phone_e164
-       FROM patient
-       WHERE hospital_id = $1 AND phone_e164 = $2 AND date_of_birth = $3`,
-      [hospitalId, phoneE164, dateOfBirth]
-    );
-
-    if (duplicateRes.rows.length > 0 && !allowDuplicatePhone) {
-      const existing = duplicateRes.rows[0];
-      const err = new ConflictError(
-        `A patient with phone ${phoneE164} and DOB ${dateOfBirth} is already registered as ${existing.uhid} (${existing.full_name}).`
+  return withTransaction(async (client) => {
+    // 1. Check for duplicate patient in the same hospital
+    if (phoneE164) {
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',
+        [JSON.stringify([hospitalId.toLowerCase(), phoneE164, dateOfBirth])]);
+      const duplicateRes = await client.query(
+        `SELECT patient_id, uhid, full_name, date_of_birth, phone_e164
+         FROM patient
+         WHERE hospital_id = $1 AND phone_e164 = $2 AND date_of_birth = $3`,
+        [hospitalId, phoneE164, dateOfBirth]
       );
-      err.code = 'Duplicate_Patient_Detected';
-      err.details = { existingPatient: existing };
-      throw err;
-    }
-  }
 
-  return await withTransaction(async (client) => {
+      if (duplicateRes.rows.length > 0 && !allowDuplicatePhone) {
+        const existing = duplicateRes.rows[0];
+        const err = new ConflictError(
+          `A patient with phone ${phoneE164} and DOB ${dateOfBirth} is already registered as ${existing.uhid} (${existing.full_name}).`
+        );
+        err.code = 'Duplicate_Patient_Detected';
+        err.details = { existingPatient: existing };
+        throw err;
+      }
+    }
+
     const uhid = await generateUHID(hospitalId, client);
 
     const insertRes = await client.query(
@@ -143,18 +145,22 @@ export async function searchPatients({
   params.push(limit, offset);
 
   const sql = `
-    SELECT p.patient_id, p.hospital_id, p.uhid, p.full_name, p.date_of_birth, p.sex, p.phone_e164, p.created_at,
-           COUNT(*) OVER() AS total_matches
+    WITH matches AS (SELECT p.patient_id, p.hospital_id, p.uhid, p.full_name, p.date_of_birth, p.sex, p.phone_e164, p.created_at
     FROM patient p
     WHERE ${conditions.join(' AND ')}
-    ORDER BY p.created_at DESC
-    LIMIT ${limitParam} OFFSET ${offsetParam}
+    ), page AS (
+      SELECT * FROM matches ORDER BY created_at DESC, patient_id
+      LIMIT ${limitParam} OFFSET ${offsetParam}
+    )
+    SELECT page.*, counts.total_matches
+    FROM (SELECT count(*) AS total_matches FROM matches) counts LEFT JOIN page ON true
+    ORDER BY page.created_at DESC, page.patient_id
   `;
 
   const res = await query(sql, params);
   const total = res.rows.length > 0 ? Number.parseInt(res.rows[0].total_matches, 10) : 0;
 
-  const patients = res.rows.map((row) => {
+  const patients = res.rows.filter(row => row.patient_id).map((row) => {
     const { total_matches, ...patientData } = row;
     return patientData;
   });
@@ -171,6 +177,7 @@ export async function searchPatients({
  * Retrieve patient by ID ensuring strict tenant isolation.
  */
 export async function getPatientById(patientId, hospitalId) {
+  if (!hospitalId) throw new BadRequestError('Hospital scope required');
   const res = await query(
     `SELECT patient_id, hospital_id, uhid, full_name, date_of_birth, sex, phone_e164, merged_into, created_at
      FROM patient
@@ -183,7 +190,7 @@ export async function getPatientById(patientId, hospitalId) {
     throw new NotFoundError(`Patient with ID ${patientId} not found`);
   }
 
-  if (hospitalId && patient.hospital_id !== hospitalId) {
+  if (patient.hospital_id !== hospitalId) {
     throw new BadRequestError('Access denied: Patient belongs to another hospital facility');
   }
 
@@ -199,6 +206,7 @@ export async function mergePatients({ sourcePatientId, targetPatientId, hospital
   }
 
   return await withTransaction(async (client) => {
+    await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', ['merge:' + hospitalId.toLowerCase()]);
     // 1. Verify source and target belong to this hospital
     const checkRes = await client.query(
       `SELECT patient_id, merged_into FROM patient WHERE patient_id IN ($1, $2) AND hospital_id = $3`,
@@ -210,8 +218,13 @@ export async function mergePatients({ sourcePatientId, targetPatientId, hospital
     }
 
     // 2. Cycle detection: ensure target is not already merged into source
-    const targetRow = checkRes.rows.find((r) => r.patient_id === targetPatientId);
-    if (targetRow.merged_into === sourcePatientId) {
+    const chain = await client.query(
+      `WITH RECURSIVE chain AS (
+         SELECT patient_id, merged_into FROM patient WHERE patient_id = $1
+         UNION
+         SELECT p.patient_id, p.merged_into FROM patient p JOIN chain c ON p.patient_id = c.merged_into
+       ) SELECT 1 FROM chain WHERE patient_id = $2`, [targetPatientId, sourcePatientId]);
+    if (chain.rowCount) {
       throw new BadRequestError('Cyclic merge detected: target is already merged into source');
     }
 

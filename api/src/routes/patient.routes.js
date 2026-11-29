@@ -15,7 +15,7 @@ patientRouter.use(authGuard);
 // 1. Search patients with duplicate detection
 patientRouter.get(
   '/search',
-  requireRole('FRONT_DESK', 'NURSE', 'DOCTOR', 'BED_MANAGER', 'HOSPITAL_ADMIN', 'CITY_VIEWER'),
+  requireRole('FRONT_DESK', 'NURSE', 'DOCTOR', 'BED_MANAGER', 'HOSPITAL_ADMIN'),
   searchPatientsController
 );
 
@@ -29,7 +29,7 @@ patientRouter.post(
 // 3. Get single patient by ID
 patientRouter.get(
   '/:id',
-  requireRole('FRONT_DESK', 'NURSE', 'DOCTOR', 'BED_MANAGER', 'HOSPITAL_ADMIN', 'CITY_VIEWER'),
+  requireRole('FRONT_DESK', 'NURSE', 'DOCTOR', 'BED_MANAGER', 'HOSPITAL_ADMIN'),
   getPatientByIdController
 );
 
