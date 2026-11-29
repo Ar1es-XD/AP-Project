@@ -130,5 +130,61 @@ export async function authenticateUser({email,password,ipAddress = null}){
             departmentId: primaryDepartment
         }
     };
+}
 
+export async function getUserById(userId) {
+    const userRes = await query(
+        `SELECT user_id, email, full_name, is_active, created_at, last_login_at
+         FROM app_user
+         WHERE user_id = $1 AND is_active = true`,
+        [userId]
+    );
+
+    const user = userRes.rows[0];
+    if (!user) {
+        const err = new Error('User not found or inactive');
+        err.statusCode = 404;
+        err.code = 'Not_Found';
+        throw err;
+    }
+
+    const rolesRes = await query(
+        `SELECT uhr.hospital_id, h.name as hospital_name,
+                uhr.department_id, d.name as department_name, uhr.role
+         FROM user_hospital_role uhr
+         LEFT JOIN hospital h ON h.hospital_id = uhr.hospital_id
+         LEFT JOIN department d ON d.department_id = uhr.department_id
+         WHERE uhr.user_id = $1`,
+        [userId]
+    );
+
+    const roles = rolesRes.rows.map((r) => r.role);
+    const primaryHospital = rolesRes.rows[0]?.hospital_id || null;
+    const primaryHospitalName = rolesRes.rows[0]?.hospital_name || null;
+    const primaryDepartment = rolesRes.rows[0]?.department_id || null;
+
+    return {
+        userId: user.user_id,
+        email: user.email,
+        fullName: user.full_name,
+        hospitalId: primaryHospital,
+        hospitalName: primaryHospitalName,
+        departmentId: primaryDepartment,
+        roles,
+        assignments: rolesRes.rows,
+        lastLoginAt: user.last_login_at,
+        createdAt: user.created_at,
+    };
+}
+
+export async function logoutUser({ userId, hospitalId = null, ipAddress = null }) {
+    await logAudit({
+        actorUserId: userId,
+        hospitalId,
+        action: 'LOGOUT',
+        entityType: 'APP_USER',
+        entityId: userId,
+        after: { ip: ipAddress, timestamp: new Date().toISOString() }
+    });
+    return { success: true };
 }
