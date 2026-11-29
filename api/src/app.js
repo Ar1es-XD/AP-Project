@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { z } from 'zod';
 import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
@@ -17,6 +18,7 @@ export const app = express();
 app.use((req, res, next) => {
   const reqId = req.headers['x-request-id'] || crypto.randomUUID();
   req.id = reqId;
+  req.auditId = z.string().uuid().safeParse(reqId).success ? reqId : crypto.randomUUID();
   res.setHeader('X-Request-Id', reqId);
   next();
 });

@@ -17,7 +17,7 @@ export async function hashPassword(plainText){
 
 export async function authenticateUser({email,password,ipAddress = null}){
     const userRes = await query(
-        `SELECT user_id,email,full_name,password_hash,is_active,failed_logins,locked_until
+        `SELECT user_id,email,full_name,password_hash,token_version,is_active,failed_logins,locked_until
         FROM app_user
         WHERE email = $1
         `,
@@ -26,7 +26,7 @@ export async function authenticateUser({email,password,ipAddress = null}){
 
     const user = userRes.rows[0];
 
-    if(!user){
+    if(!user?.is_active){
         await argon2.verify(
             '$argon2id$v=19$m=4096,t=3,p=1$c29tZXNhbHQ$RdescudvJCsgqlrqrcAgMA' , password
         ).catch(()=>{});
@@ -76,6 +76,7 @@ export async function authenticateUser({email,password,ipAddress = null}){
             ?`Account locked for ${LOCKOUT_MINUTES} minutes due to ${MAX_FAILED_ATTEMPTS} failed attempts.`:  `Invalid email or password. ${MAX_FAILED_ATTEMPTS - nextFailed} attempt(s) remaining.`
         );
         err.statusCode = locked ? 423 : 401;
+        if (locked) err.locked_until = lockUntil;
         err.code = locked ? 'Account_Locked' : 'Invalid_Credentials';
         throw err;
     }
@@ -96,12 +97,13 @@ export async function authenticateUser({email,password,ipAddress = null}){
         WHERE uhr.user_id = $1
         `, [user.user_id]);
     
-    const roles = rolesRes.rows.map((r)=>r.role);
     const primaryHospital = rolesRes.rows[0]?.hospital_id||null ;
+    const roles = rolesRes.rows.filter(r => r.hospital_id === primaryHospital).map(r => r.role);
     const primaryDepartment = rolesRes.rows[0]?.department_id || null ;
 
     const token = jwt.sign(
         {
+            tokenVersion: user.token_version,
             userId:user.user_id,
             email: user.email,
             fullName: user.full_name,
@@ -178,6 +180,7 @@ export async function getUserById(userId) {
 }
 
 export async function logoutUser({ userId, hospitalId = null, ipAddress = null }) {
+    await query('UPDATE app_user SET token_version = token_version + 1 WHERE user_id = $1', [userId]);
     await logAudit({
         actorUserId: userId,
         hospitalId,

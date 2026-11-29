@@ -1,3 +1,4 @@
+import { query } from '../lib/db.js';
 import jwt from 'jsonwebtoken';
 
 const JWT_SECRET = process.env.JWT_SECRET;
@@ -5,7 +6,7 @@ if (!JWT_SECRET || !JWT_SECRET.trim()) {
     throw new Error('JWT_SECRET environment variable is required');
 }
 
-export const authGuard = (req,res,next) =>{
+export const authGuard = async (req,res,next) =>{
     const authHeader = req.headers.authorization;
     if(!authHeader || !authHeader.startsWith('Bearer ')){
         return res.status(401).json({
@@ -13,23 +14,33 @@ export const authGuard = (req,res,next) =>{
         });
     }
 
-const token = authHeader.split(' ')[1];
-try{
-    const payload = jwt.verify(token,JWT_SECRET);
-    req.user = {
-        userId: payload.userId,
-        email: payload.email,
-        fullName : payload.fullName,
-        hospitalId : payload.hospitalId,
-        roles: payload.roles || [],
-        departmentId: payload.departmentId || null
-    };
-    next();
-}catch(err){
-    return res.status(401).json({
-        error:{code: 'Invalid_Token',message:'Token is invalid or expired'}
-    });
-}
+    const token = authHeader.split(' ')[1];
+    let payload;
+    try {
+        payload = jwt.verify(token, JWT_SECRET);
+    } catch {
+        return res.status(401).json({error: {code: 'Invalid_Token', message: 'Token is invalid or expired'}});
+    }
+    try {
+        const {rows} = await query(
+            `SELECT u.token_version, ARRAY(SELECT role FROM user_hospital_role
+              WHERE user_id = u.user_id AND hospital_id = $2)::text[] AS roles
+             FROM app_user u WHERE u.user_id = $1 AND u.is_active`, [payload.userId, payload.hospitalId]);
+        if (!rows.length || rows[0].token_version !== payload.tokenVersion) {
+            return res.status(401).json({error: {code: 'Invalid_Token', message: 'Token is invalid or expired'}});
+        }
+        req.user = {
+            userId: payload.userId,
+            email: payload.email,
+            fullName : payload.fullName,
+            hospitalId : payload.hospitalId,
+            roles: rows[0].roles,
+            departmentId: payload.departmentId || null
+        };
+        next();
+    }catch(err){
+        return next(err);
+    }
 };
 
 export const requireRole = (...allowedRoles) =>{

@@ -2,21 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { idempotencyGuard } from '../src/middleware/idempotency.js';
 
-test('idempotencyGuard passes through when no Idempotency-Key header is provided', async () => {
+for (const key of [undefined, 'not-a-valid-uuid']) test(`idempotencyGuard rejects ${key} with 400`, async () => {
   const guard = idempotencyGuard();
-  const req = { headers: {} };
-  let nextCalled = false;
-
-  await guard(req, {}, () => {
-    nextCalled = true;
-  });
-
-  assert.equal(nextCalled, true);
-});
-
-test('idempotencyGuard rejects malformed non-UUID idempotency keys with 400 Bad Request', async () => {
-  const guard = idempotencyGuard();
-  const req = { headers: { 'idempotency-key': 'not-a-valid-uuid' } };
+  const req = { headers: { 'idempotency-key': key } };
   let status = null;
   let jsonBody = null;
   const res = {
