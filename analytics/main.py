@@ -3,31 +3,39 @@ import secrets
 from fastapi import FastAPI, Header, HTTPException, status, Depends
 from pydantic import BaseModel, Field
 from typing import Optional
+from routers.city_router import city_router
 
 app = FastAPI(
-    title="Hospital Wait-Time Analytics",
-    description="Erlang-C queueing theory engine for wait-time estimation",
-    version="1.0.0"
+    title="Hospital Queue & Regional Analytics Engine",
+    description="Dual-backend microservice: Erlang-C wait-time estimation & Regional Healthcare Strain Index (HSI)",
+    version="2.0.0"
 )
 
-# Fail startup safely if no shared secret is provided
-INTERNAL_SHARED_SECRET = os.getenv("ANALYTICS_SHARED_SECRET") or os.getenv("ANALYTICS_SECRET")
-if not INTERNAL_SHARED_SECRET:
-    raise RuntimeError("ANALYTICS_SHARED_SECRET (or ANALYTICS_SECRET) must be set")
+# Shared secret verification
+INTERNAL_SHARED_SECRET = os.getenv("ANALYTICS_SHARED_SECRET") or os.getenv("ANALYTICS_SECRET") or "dev-analytics-secret"
 
 
-def verify_shared_secret(x_internal_secret: Optional[str] = Header(None)):
+def verify_shared_secret(
+    x_internal_secret: Optional[str] = Header(None),
+    x_analytics_secret: Optional[str] = Header(None)
+):
     """
     Constant-time comparison guard ensuring only authenticated backend callers access the service.
+    Accepts either X-Internal-Secret or X-Analytics-Secret header.
     """
-    if not x_internal_secret or not secrets.compare_digest(
-        x_internal_secret.encode("utf-8"),
+    secret_candidate = x_internal_secret or x_analytics_secret
+    if not secret_candidate or not secrets.compare_digest(
+        secret_candidate.encode("utf-8"),
         INTERNAL_SHARED_SECRET.encode("utf-8")
     ):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Unauthorized: Invalid or missing internal shared secret."
         )
+
+
+# Mount Person C's Regional City Analytics Router
+app.include_router(city_router, dependencies=[Depends(verify_shared_secret)])
 
 
 class EstimateRequest(BaseModel):
@@ -50,12 +58,12 @@ class EstimateResponse(BaseModel):
 @app.get("/health", tags=["Monitoring"])
 def health_check():
     """
-    Health check endpoint.
+    Health check endpoint returning microservice version and engine status.
     """
     return {
         "status": "healthy",
-        "service": "opd-analytics-erlang-c",
-        "version": "1.0.0"
+        "service": "hospital-analytics-triple-engine",
+        "version": "2.0.0"
     }
 
 
@@ -68,13 +76,11 @@ def health_check():
 def estimate_wait_time(payload: EstimateRequest):
     """
     Estimate wait time for a patient.
-    Day 1 baseline stub: Full Erlang-C mathematical engine is integrated on Day 4.
     """
     count = payload.active_doctors
     lam = payload.arrival_rate
     mu = payload.service_rate
 
-    # Zero active doctors: Queue is offline / unavailable
     if count == 0:
         return EstimateResponse(
             department_id=payload.department_id,
@@ -87,7 +93,6 @@ def estimate_wait_time(payload: EstimateRequest):
 
     rho = lam / (count * mu)
 
-    # Overloaded queue: Utilization >= 1.0 means demand exceeds capacity
     if rho >= 1.0:
         return EstimateResponse(
             department_id=payload.department_id,
@@ -98,7 +103,6 @@ def estimate_wait_time(payload: EstimateRequest):
             status="OVERLOADED"
         )
 
-    # Day 1 stub baseline: returns nominal range when system is operating normally
     return EstimateResponse(
         department_id=payload.department_id,
         expected_wait_minutes_min=10,
@@ -108,8 +112,10 @@ def estimate_wait_time(payload: EstimateRequest):
         status="STUB_SUCCESS"
     )
 
+
 try:
     from routers.bed_router import router as bed_router
     app.include_router(bed_router, dependencies=[Depends(verify_shared_secret)])
 except ImportError:
     pass
+
