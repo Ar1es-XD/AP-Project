@@ -192,7 +192,7 @@ export function WaitlistPage() {
           { key: null, label: 'Beds Ready Now', value: availableBeds.length, tone: 'var(--status-available-fg)' },
         ].map((item) => {
           const isFilter = item.key !== null;
-          const active = isFilter && priorityFilter === item.key;
+          const active = isFilter && item.key !== 'ALL' && priorityFilter === item.key;
           const Comp = isFilter ? 'button' : 'div';
           return (
             <Comp

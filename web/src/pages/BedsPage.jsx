@@ -367,7 +367,7 @@ export function BedsPage() {
           { key: null, label: 'Occupancy', value: `${metrics.utilization}%`, tone: 'var(--accent-orange)' },
         ].map((item) => {
           const isFilterable = item.key !== null;
-          const isSelected = isFilterable && selectedStatus === item.key;
+          const isSelected = isFilterable && item.key !== 'ALL' && selectedStatus === item.key;
           const Wrapper = isFilterable ? 'button' : 'div';
           return (
             <Wrapper
