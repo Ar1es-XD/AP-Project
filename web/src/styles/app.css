@@ -1,0 +1,290 @@
+@import "tailwindcss";
+
+/* ==========================================================================
+   MetroCare Operations Console — ElevenLabs & Zapier Unified Design System
+   Palette:
+     - Warm Paper & Cream Canvas (#FFFEFB / #F8F4F0 / #F5F5F5)
+     - Crisp Elevated White Surfaces (#FFFFFF) with 1px Hairline Borders (#E7E5E4)
+     - Deep Coffee & Charcoal Ink Hierarchy (#201515 / #292524 / #605D52 / #777169)
+     - Zapier Signature Flame Orange Accent (#FF4F00)
+     - ElevenLabs Atmospheric Pastel Orbs (#A7E5D3, #F4C5A8, #C8B8E0, #A8C8E8, #E8B8C4)
+   ========================================================================== */
+
+:root {
+  /* Surface Ladder */
+  --bg-canvas: #FFFEFB;
+  --bg-canvas-soft: #F8F4F0;
+  --bg-canvas-elevated: #F5F5F5;
+  --bg-surface: #FFFFFF;
+  --bg-surface-strong: #F0EFED;
+  --bg-dark: #0C0A09;
+  --bg-dark-elevated: #1C1917;
+
+  /* Ink Hierarchy (Never #000000) */
+  --ink: #201515;
+  --ink-primary: #292524;
+  --ink-soft: #2F2A26;
+  --ink-body: #4E4E4E;
+  --ink-body-warm: #605D52;
+  --ink-muted: #777169;
+  --ink-muted-soft: #777169;
+
+  /* Hairlines & Borders */
+  --hairline: #E7E5E4;
+  --hairline-soft: #F0EFED;
+  --hairline-strong: #D6D3D1;
+  --border-mute: #C5C0B1;
+
+  /* Brand & Accent */
+  --accent-orange: #FF4F00;
+  --accent-orange-hover: #E64700;
+  --accent-orange-tint: #FFF2EC;
+  --accent-orange-border: #FFCBB3;
+
+  /* ElevenLabs Atmospheric Gradient Stops (Ambient Decorative Only) */
+  --orb-mint: #A7E5D3;
+  --orb-peach: #F4C5A8;
+  --orb-lavender: #C8B8E0;
+  --orb-sky: #A8C8E8;
+  --orb-rose: #E8B8C4;
+
+  /* Clinical Telemetry Semantics */
+  --status-available-fg: #15803D;
+  --status-available-bg: #ECFDF3;
+  --status-available-border: #BBF7D0;
+
+  --status-reserved-fg: #0369A1;
+  --status-reserved-bg: #F0F9FF;
+  --status-reserved-border: #BAE6FD;
+
+  --status-warning-fg: #B45309;
+  --status-warning-bg: #FFFBEB;
+  --status-warning-border: #FDE68A;
+
+  --status-critical-fg: #DC2626;
+  --status-critical-bg: #FEF2F2;
+  --status-critical-border: #FECACA;
+
+  /* Typography */
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-editorial: 'Newsreader', Georgia, serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Motion (Operate mode: 150-220ms) */
+  --ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-canvas);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Browser Surface Craft */
+::selection {
+  background-color: #FFE4D6;
+  color: #201515;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg-canvas-soft);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--hairline-strong);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--border-mute);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent-orange);
+  outline-offset: 2px;
+}
+
+.font-editorial {
+  font-family: var(--font-editorial);
+}
+
+.font-mono-data {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "zero" 1;
+}
+
+/* Subtle ElevenLabs Ambient Orb Layer */
+.ambient-orb {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(72px);
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* Tactile Control Utilities */
+.btn-primary-orange {
+  background-color: var(--accent-orange);
+  color: var(--ink);
+  font-weight: 600;
+  border: 1px solid #E64700;
+  border-radius: 8px;
+  transition: background-color 160ms var(--ease-expo), transform 120ms var(--ease-expo);
+}
+
+.btn-primary-orange:hover:not(:disabled) {
+  background-color: var(--accent-orange-hover);
+}
+
+.btn-primary-orange:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.btn-ink-dark {
+  background-color: var(--ink-primary);
+  color: #FFFFFF;
+  font-weight: 500;
+  border: 1px solid var(--ink-primary);
+  border-radius: 8px;
+  transition: background-color 160ms var(--ease-expo), transform 120ms var(--ease-expo);
+}
+
+.btn-ink-dark:hover:not(:disabled) {
+  background-color: var(--bg-dark);
+}
+
+.btn-ink-dark:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.btn-outline-hairline {
+  background-color: var(--bg-surface);
+  color: var(--ink);
+  font-weight: 500;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 8px;
+  transition: background-color 160ms var(--ease-expo), border-color 160ms var(--ease-expo), transform 120ms var(--ease-expo);
+}
+
+.btn-outline-hairline:hover:not(:disabled) {
+  background-color: var(--bg-canvas-soft);
+  border-color: var(--border-mute);
+}
+
+.btn-outline-hairline:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+/* Sheet Slide Animation */
+@keyframes sheetSlideIn {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+button,
+a,
+input,
+select,
+textarea {
+  touch-action: manipulation;
+}
+
+.sheet-panel-enter {
+  animation: sheetSlideIn 200ms var(--ease-expo);
+  overscroll-behavior: contain;
+}
+
+/* Skeletal Loading Shimmer */
+@keyframes skeletonPulse {
+  0%, 100% {
+    background-color: var(--bg-surface-strong);
+  }
+  50% {
+    background-color: var(--bg-canvas-soft);
+  }
+}
+
+.skeleton-bar {
+  animation: skeletonPulse 1.5s ease-in-out infinite;
+  border-radius: 6px;
+}
+
+@media (max-width: 767px) {
+  .responsive-table,
+  .responsive-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .responsive-table thead {
+    display: none;
+  }
+
+  .responsive-table tr {
+    display: block;
+    padding: 0.75rem 1rem;
+  }
+
+  .responsive-table td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.3125rem 0;
+    text-align: right;
+    max-width: none;
+    white-space: normal;
+    overflow: visible;
+  }
+
+  .responsive-table td[data-label]::before {
+    content: attr(data-label);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ink-muted);
+    text-align: left;
+    flex-shrink: 0;
+  }
+
+  .responsive-table td.cell-actions {
+    justify-content: flex-end;
+    padding-top: 0.625rem;
+    margin-top: 0.25rem;
+    border-top: 1px solid var(--hairline-soft);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet-panel-enter,
+  .skeleton-bar {
+    animation: none;
+  }
+}

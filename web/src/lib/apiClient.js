@@ -1,74 +1,165 @@
-// 1. our backend runs on localhost port 3000
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
-/**
- * Universal API helper function
- * @param {string} endpoint - The route to call, for example: '/queues/join'
- * @param {object} options - Details like HTTP method, data body, or custom headers
- */
+const API_ORIGIN = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
 
-
- // JavaScript destructuring. If the caller doesn't specify a method, it defaults to a 'GET' request.
-export async function apiClient(endpoint, options = {}) {
-  const {
-    method = 'GET',
-    body,
-    headers = {},
-    ...customConfig
-  } = options;
-
-  // When a doctor or receptionist logs in, their JWT session token is stored in the browser's localStorage. We read it here.
+export async function apiRequest(endpoint, options = {}) {
+  const { method = 'GET', body, headers = {}, signal, ...rest } = options;
   const token = localStorage.getItem('auth_token');
 
-
-  // If token exists, inject the standard HTTP header Authorization: Bearer <token>. If the user is not logged in (like on the login page), don't send anything.
-  const defaultHeaders = {
-    'Content-Type': 'application/json',
+  const requestHeaders = {
+    Accept: 'application/json',
+    ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...headers,
   };
 
-  // Include any additional settings from the caller
-  const requestConfig = {
+  const config = {
     method,
-    headers: defaultHeaders,
-    ...customConfig,
+    headers: requestHeaders,
+    signal,
+    ...rest,
   };
 
-  // Automatically stringify JSON body if present
-  if (body) {
-    requestConfig.body = JSON.stringify(body);
+  if (body !== undefined) {
+    config.body = typeof body === 'string' ? body : JSON.stringify(body);
   }
 
-  // Calls the browser's native fetch() function to send the packet across the network and pauses until the server replies.
-  try {
-    const response = await fetch(`${API_BASE_URL}${endpoint}`, requestConfig);
+  const response = await fetch(`${API_ORIGIN}${endpoint}`, config);
+  const data = await response.json().catch(() => null);
 
-  // HTTP endpoints (like deleting a ticket or returning HTTP 204) return an empty body. Calling .json() on an empty body would cause a crash. Adding .catch(() => null) prevents crashes and safely returns null
-    const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    const errorMessage =
+      data?.error?.message ||
+      data?.message ||
+      `Request failed with status ${response.status}`;
 
+    const error = new Error(errorMessage);
+    error.status = response.status;
+    error.code = data?.error?.code || 'Request_Error';
+    error.details = data?.error?.details || null;
+    error.data = data;
 
-    // We must manually check !response.ok (which means status was outside 200–299) and throw a real error so React can handle it.
-    if (!response.ok) {
-
-      // Reads the clean error message sent by our Express backend,  bundles it into an Error object, and sends it up to the UI.
-      const errorMessage =
-        data?.error?.message ||
-        data?.message ||
-        `Request failed with status code: ${response.status}`;
-
-      const error = new Error(errorMessage);
-      error.status = response.status;
-      error.data = data;
-      throw error;
+    if (response.status === 401 && !endpoint.includes('/auth/login')) {
+      window.dispatchEvent(new CustomEvent('auth:unauthorized'));
     }
 
-    return data;
-
-    // we never log patient names or medical conditions to the browser console. We only log the HTTP method and the endpoint name.
-
-  } catch (err) {
-    console.error(`API Client Error [${method} ${endpoint}]:`, err.message);
-    throw err;
+    throw error;
   }
+
+  if (data && typeof data === 'object' && !Array.isArray(data)) {
+    const cacheHit = response.headers.get('X-Cache') === 'HIT';
+    if (cacheHit) {
+      return { ...data, _idempotentReplay: true };
+    }
+  }
+
+  return data;
 }
 
+function buildQuery(params = {}) {
+  const qs = new URLSearchParams();
+  Object.entries(params).forEach(([k, v]) => {
+    if (v !== undefined && v !== null && v !== '') {
+      qs.set(k, String(v));
+    }
+  });
+  const str = qs.toString();
+  return str ? `?${str}` : '';
+}
+
+export const api = {
+  health: () => apiRequest('/health'),
+
+  auth: {
+    login: (email, password) =>
+      apiRequest('/api/v1/auth/login', {
+        method: 'POST',
+        body: { email, password },
+      }),
+    me: () => apiRequest('/api/v1/auth/me'),
+    logout: () =>
+      apiRequest('/api/v1/auth/logout', {
+        method: 'POST',
+      }),
+  },
+
+  patients: {
+    search: (params = {}) =>
+      apiRequest(`/api/v1/patients/search${buildQuery(params)}`),
+    getById: (id) => apiRequest(`/api/v1/patients/${encodeURIComponent(id)}`),
+    register: (payload) =>
+      apiRequest('/api/v1/patients', {
+        method: 'POST',
+        body: payload,
+      }),
+    merge: (sourcePatientId, targetPatientId) =>
+      apiRequest('/api/v1/patients/merge', {
+        method: 'POST',
+        body: { sourcePatientId, targetPatientId },
+      }),
+  },
+
+  beds: {
+    list: (params = {}) => apiRequest(`/beds${buildQuery(params)}`),
+    admit: (bedId, { patientId, notes }) =>
+      apiRequest(`/beds/${encodeURIComponent(bedId)}/admit`, {
+        method: 'POST',
+        body: { patientId, notes },
+      }),
+    discharge: (bedId) =>
+      apiRequest(`/beds/${encodeURIComponent(bedId)}/discharge`, {
+        method: 'POST',
+      }),
+    transfer: (bedId, { newBedId, notes }) =>
+      apiRequest(`/beds/${encodeURIComponent(bedId)}/transfer`, {
+        method: 'POST',
+        body: { newBedId, notes },
+      }),
+  },
+
+  waitlist: {
+    list: () => apiRequest('/waitlist'),
+    add: ({ patientId, preferredWardId, priority, notes }) =>
+      apiRequest('/waitlist', {
+        method: 'POST',
+        body: { patientId, preferredWardId, priority, notes },
+      }),
+  },
+
+  housekeeping: {
+    list: () => apiRequest('/housekeeping'),
+    complete: (taskId) =>
+      apiRequest(`/housekeeping/${encodeURIComponent(taskId)}/complete`, {
+        method: 'POST',
+      }),
+  },
+
+  admin: {
+    createWard: ({ name, floor, wardType }) =>
+      apiRequest('/admin/wards', {
+        method: 'POST',
+        body: { name, floor, wardType },
+      }),
+    createBed: ({ wardId, bedNumber }) =>
+      apiRequest('/admin/beds', {
+        method: 'POST',
+        body: { wardId, bedNumber },
+      }),
+  },
+
+  city: {
+    capacity: (params = {}) =>
+      apiRequest(`/api/v1/city/capacity${buildQuery(params)}`),
+    listReferrals: (params = {}) =>
+      apiRequest(`/api/v1/city/referrals${buildQuery(params)}`),
+    dispatchReferral: (payload, idempotencyKey = crypto.randomUUID()) =>
+      apiRequest('/api/v1/city/referrals', {
+        method: 'POST',
+        headers: { 'Idempotency-Key': idempotencyKey },
+        body: payload,
+      }),
+    updateReferralStatus: (id, { status, notes }) =>
+      apiRequest(`/api/v1/city/referrals/${encodeURIComponent(id)}/status`, {
+        method: 'PATCH',
+        body: { status, notes },
+      }),
+  },
+};
