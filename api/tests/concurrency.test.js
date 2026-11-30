@@ -42,10 +42,17 @@ test('20 concurrent admits against 5 beds → exactly 5 succeed (201) and 15 rej
     const userRes = await pool.query(
       `INSERT INTO app_user (email, full_name, password_hash)
        VALUES ($1, $2, $3)
-       RETURNING user_id`,
+       RETURNING user_id, token_version`,
       [`test-concur-${Date.now()}@hospital.test`, 'Test Bed Manager', 'dummy_hash']
     );
     userId = userRes.rows[0].user_id;
+    const tokenVersion = userRes.rows[0].token_version;
+
+    await pool.query(
+      `INSERT INTO user_hospital_role (user_id, hospital_id, role)
+       VALUES ($1, $2, 'BED_MANAGER')`,
+      [userId, hospitalId]
+    );
 
     for (let b = 1; b <= 5; b++) {
       const bRes = await pool.query(
@@ -67,6 +74,7 @@ test('20 concurrent admits against 5 beds → exactly 5 succeed (201) and 15 rej
         userId,
         hospitalId,
         roles: ['BED_MANAGER'],
+        tokenVersion,
       },
       process.env.JWT_SECRET,
       { expiresIn: '1h' }
@@ -144,6 +152,7 @@ test('20 concurrent admits against 5 beds → exactly 5 succeed (201) and 15 rej
         await pool.query(`DELETE FROM city WHERE city_id = $1`, [cityId]);
       }
       if (userId) {
+        await pool.query(`DELETE FROM user_hospital_role WHERE user_id = $1`, [userId]);
         await pool.query(`DELETE FROM app_user WHERE user_id = $1`, [userId]);
       }
     } catch {
