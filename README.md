@@ -1,35 +1,61 @@
-# Hospital Patient Queue, Bed Availability & Admission Management System
+# MetroCare — Hospital Patient Queue, Bed Availability & Admission Management System
 
-A production-shaped, real-time hospital operations platform designed to solve overcrowding in outpatient (OPD) waiting rooms and eliminate chaotic, delayed bed allocations during inpatient admissions. The system manages daily patient queues, provides live bed tracking with race-condition-free concurrency locks, and offers a regional dashboard for cross-hospital capacity coordination.
+[![CI Status](https://github.com/Ar1es-XD/AP-Project/actions/workflows/ci.yml/badge.svg)](https://github.com/Ar1es-XD/AP-Project/actions/workflows/ci.yml)
+[![Node.js](https://img.shields.io/badge/Node.js-20_LTS-green.svg)](https://nodejs.org/)
+[![Express](https://img.shields.io/badge/Express-5.x-blue.svg)](https://expressjs.com/)
+[![React](https://img.shields.io/badge/React-18-61dafb.svg)](https://react.dev/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.110+-009688.svg)](https://fastapi.tiangolo.com/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-336791.svg)](https://www.postgresql.org/)
 
-Built for the **Advanced Programming (AP)** curriculum by a **team of three**, strictly dividing all development work equally across **HTML, CSS, JavaScript (React + Node.js), and Python (FastAPI + Analytics)**.
+A production-grade, real-time hospital operations platform designed to solve overcrowding in outpatient (OPD) waiting areas and eliminate race conditions during inpatient bed allocations and emergency transfers. The system manages daily clinical queues, guarantees conflict-free bed reservations under high concurrency, and delivers regional capacity coordination across sister hospital networks.
+
+* **Live Web Application:** [https://metrocare-web.vercel.app](https://metrocare-web.vercel.app)
+* **Live API Service:** [https://metrocare-api.vercel.app](https://metrocare-api.vercel.app)
+* **API Health Check:** [https://metrocare-api.vercel.app/health](https://metrocare-api.vercel.app/health)
+
+Built for the **Advanced Programming (AP)** and **Data Engineering / DBMS (DE)** curricula by a **team of three**, strictly dividing all development work equally (33.3% / 33.3% / 33.3%) across **HTML, CSS, JavaScript (React + Node.js), and Python (FastAPI + Analytics)**.
+
+---
+
+## Academic Master Documentation
+
+> 📘 **Master Curriculum Reference:**  
+> For the complete, source-verified mapping of every AP and DE syllabus requirement to exact files, functions, and database queries, see:  
+> **[AP & DE Concepts, Architecture & System Workflow Guide](documentation/AP_DE_CONCEPTS_AND_ARCHITECTURE.md)**
+
+Additional project deliverables:
+* **[Project Proposal & Equal Work Distribution](documentation/Hospital_Management_System_Proposal.md)**
+* **[10-Day Build Plan & Execution Timeline](documentation/Hospital_Queue_Bed_Management_10_Day_Build_Plan.md)**
+* **[Entity-Relationship Diagram (SVG)](documentation/er_diagram.svg)**
+* **[Complete Specification Document (PDF)](documentation/Hospital_Management_System_Complete_Specification.pdf)**
 
 ---
 
 ## 1. System Architecture
 
-The platform uses a hybrid dual-backend architecture:
-* **Frontend:** React + JavaScript + CSS3 + Semantic HTML5 with accessible components.
-* **Core API:** Node.js (Express 5) with Prisma ORM for type-safe CRUD operations, raw `pg` for row-level concurrency locks (`SELECT ... FOR UPDATE SKIP LOCKED`), and an in-process `EventEmitter` bus.
-* **Analytics Microservice:** Python 3 + FastAPI running compute-heavy statistical modeling (Bed turnover & ALOS prediction, multi-server Erlang-C wait-time estimation, and regional healthcare strain optimization).
-* **Database:** Supabase PostgreSQL with strict Row Level Security (RLS), custom enums, and `node-pg-migrate` version-controlled migrations.
+MetroCare employs a hybrid dual-backend microservice architecture:
+
+* **Clinical Frontend:** React 18 SPA built with Vite, Tailwind CSS, Lucide icons, and resilient clinical safe-polling (`usePolling`) that eliminates screen-blanking and layout thrashing.
+* **Primary Operational API:** Node.js 20 LTS with Express 5, raw PostgreSQL connection pooling (`pg.Pool`), `node-pg-migrate` versioned migrations, atomic `withTransaction()` lifecycle handlers, and an in-process `EventEmitter` domain bus (`DomainEventBus`).
+* **Mathematical Analytics Microservice:** Python 3.11 with FastAPI executing statistical simulations: multi-server Erlang-C wait-time estimation ($M/M/c$), log-normal bed turnover/ALOS forecasting, and distance-decayed Regional Healthcare Strain Index (HSI) optimization.
+* **Database & Persistence:** Supabase PostgreSQL 16 with composite foreign keys for tenant isolation, filtered partial unique indexes for invariant enforcement, and BCNF-compliant relational modeling.
 
 ```
                      ┌─────────────────────────────────────────┐
-                     │          React + Vite Frontend          │
-                     │  (Wards, Calling Console, Auth, Shell)  │
+                     │          React 18 + Vite SPA            │
+                     │  (Wards, Beds, Waitlist, Triage, City)  │
                      └────────────────────┬────────────────────┘
-                                          │ HTTP / REST
+                                          │ HTTP / REST (JWT)
                                           ▼
                      ┌─────────────────────────────────────────┐
                      │       Node.js / Express 5 API           │
-                     │  (Auth, Patients, Wards, Queues, City)  │
+                     │ (10-Stage Pipeline: Auth, Beds, Queues) │
                      └───────┬─────────────────────────┬───────┘
-         Prisma + Raw pg Pool│                         │ Internal HTTP + Shared Secret
+         Raw pg Pool / TLS   │                         │ HTTP + X-Internal-Secret
                              ▼                         ▼
 ┌──────────────────────────────────────┐     ┌───────────────────────────────────┐
-│        Supabase PostgreSQL           │     │    Python + FastAPI Analytics     │
-│  (ACID Transactions, RLS, Indexes)   │     │ (Erlang-C, ALOS, Strain Optimizer)│
+│        Supabase PostgreSQL 16        │     │    Python + FastAPI Analytics     │
+│ (ACID Transactions, Row Locks, CTEs) │     │ (Erlang-C, ALOS, Strain Optimizer)│
 └──────────────────────────────────────┘     └───────────────────────────────────┘
 ```
 
@@ -37,15 +63,13 @@ The platform uses a hybrid dual-backend architecture:
 
 ## 2. Team & Equal Work Distribution (33.3% Share per Teammate)
 
-To satisfy academic rubric requirements, every teammate owns one operational domain end-to-end and contributes an equal share across all 4 core technologies:
+To satisfy academic rubric requirements, every teammate owns one operational domain end-to-end and contributes an equal share across all core technologies:
 
-| Member | Operational Domain | HTML (Markup) | CSS (Styling) | JavaScript (Full-Stack) | Python (Analytics & Models) |
+| Member | Operational Domain | HTML (Markup & Semantics) | CSS (Tokens & Layout) | JavaScript (Full-Stack) | Python (Analytics & Models) |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Person A**<br>**Ishika** | **Beds & Inpatient Admissions** | Semantic Ward grid, bed card templates (`BedCard.jsx`), admission/transfer/discharge modal dialogs | `beds.css`: Ward auto-fitting CSS grid, bed status badges, modal transition keyframes | `useBedManagement` hook, `bed.controller.js`, `bed.service.js`, `withTransaction()` with `SELECT ... FOR UPDATE SKIP LOCKED` | `bed_analytics.py`: Bed turnover & Average Length of Stay (ALOS) modeling, ward depletion forecast, Pytest suite |
-| **Person B**<br>**Aarpan** | **OPD Queue & Wait-Time Analytics** | Doctor calling console, public waiting-room kiosk layout (tokens only, zero PHI), digital token slip | `queue.css`: High-contrast public TV theme (WCAG AAA), active token pulse animation, audio wave visualization | `useQueue` & `usePolling` hooks, `queue.controller.js`, `queue.service.js`, atomic token sequence generator | `queue_engine.py`: Multi-server ($M/M/c$) Erlang-C wait-time math, dynamic priority aging offsets, Pytest suite |
-| **Person C**<br>**Chinmaya** | **Platform, Auth & Regional View** | App shell (`header`, `nav`, sidebar drawer), login & lockout alert banners, patient intake form, city comparison tiles | `tokens.css`, `layout.css`, `forms.css`: Root design tokens, responsive app shell, accessible inputs, login shake animation | `useAuth` hook, Express 9-stage middleware pipeline (`app.js`), `auth.controller.js` (Argon2id + JWT), `patient.controller.js`, idempotency replay | `city_analytics.py`: City Healthcare Strain Index (HSI), optimal referral recommendation routing, Pytest suite |
-
-> 📄 For the detailed line-by-line file breakdown and commit audit standards, refer to [Project Proposal & Equal Work Distribution](documentation/Hospital_Management_System_Proposal.md) and [10-Day Build Plan](documentation/Hospital_Queue_Bed_Management_10_Day_Build_Plan.md).
+| **Person A**<br>**Ishika** | **Beds, Inpatient Admissions & Housekeeping** | Semantic Ward grid, bed card templates, admission/transfer/discharge drawer forms, turnaround logs | Ward auto-fitting CSS grid, bed status badges (`Badge.jsx`), turnaround alert counters | Inpatient bed state machine (`bedStateMachine.js`), `beds.js` routes with `SELECT ... FOR UPDATE SKIP LOCKED`, housekeeping workflows | `bed_analytics.py`: Bed turnover & Average Length of Stay (ALOS) modeling, ward exhaustion rate |
+| **Person B**<br>**Aarpan** | **OPD Queue, Triage & Doctor Sessions** | Doctor calling console, public waiting-room kiosk layout (tokens only, zero PHI), digital token slip | High-contrast public kiosk theme (WCAG AAA), active token pulse animation, wait-time pills | Queue state machine, `queue.service.js`, SSE event broadcaster (`queueEvents.js`), atomic token sequence generator | `main.py` & Erlang-C multi-server ($M/M/c$) wait-time engine, dynamic priority aging offsets |
+| **Person C**<br>**Chinmaya** | **Platform, Auth, Patients & Regional View** | App shell (`header`, `nav`, sidebar drawer), login & lockout alert banners, patient intake form, city comparison tiles | Root design tokens, responsive app shell, accessible inputs, login shake keyframes | 10-stage Express 5 middleware pipeline (`app.js`), Argon2id auth (`auth.service.js`), `patient.service.js` (E.164 normalization, cycle-safe merge), idempotency guard | `city_analytics.py`: City Healthcare Strain Index (HSI), optimal referral recommendation routing |
 
 ---
 
@@ -54,121 +78,151 @@ To satisfy academic rubric requirements, every teammate owns one operational dom
 ```text
 ap-project/
 ├── api/                           # Core Node.js / Express 5 API
-│   ├── prisma/
-│   │   └── schema.prisma          # Prisma schema synchronized via db pull
 │   ├── src/
 │   │   ├── server.js              # HTTP server & graceful shutdown listener
-│   │   ├── app.js                 # 9-stage middleware pipeline & route mounting
-│   │   ├── lib/
-│   │   │   ├── db.js              # pg connection pool & withTransaction() helper
-│   │   │   ├── prisma.js          # Prisma Client singleton
-│   │   │   ├── errors.js          # Custom HTTP error classes
-│   │   │   ├── audit.js           # Append-only audit logging helper
-│   │   │   └── events.js          # EventEmitter instance for domain events
-│   │   ├── middleware/
-│   │   │   ├── auth.js            # JWT verification & claims extraction
-│   │   │   ├── rbac.js            # Role-based hospital scoping guard
-│   │   │   ├── idempotency.js     # Idempotency-Key deduplication & replay
-│   │   │   └── error.js           # Centralized JSON error handler
-│   │   ├── controllers/           # HTTP controllers (auth, patient, bed, queue, city)
-│   │   ├── services/              # Business logic & database operations
-│   │   └── routes/                # Express router modules
-│   └── test/                      # Supertest API tests (auth, tenant isolation, concurrency)
-├── analytics/                     # Python 3 + FastAPI Analytics Microservice
-│   ├── main.py                    # Microservice setup, secret guard, route mounts
+│   │   ├── app.js                 # 10-stage middleware pipeline & route mounting
+│   │   ├── controllers/           # HTTP controllers (auth, patient, city, queue)
+│   │   ├── services/              # Pure domain services & database queries
+│   │   ├── routes/                # Modular Express routers (beds, waitlist, housekeeping, admin, etc.)
+│   │   ├── middleware/            # AuthGuard, RBAC, IdempotencyGuard, RateLimit, ErrorHandler
+│   │   └── lib/                   # db.js (withTransaction), audit.js, events.js, errors.js, bedStateMachine.js
+│   ├── tests/                     # Zero-dependency test runner suites (node:test & node:assert/strict)
+│   │   ├── beds.test.js           # Bed state machine transition unit tests
+│   │   ├── patientValidation.test.js # E.164 phone & biological DOB validation tests
+│   │   └── concurrency.test.js    # 20-client concurrent admit stress tests against 5 beds
+│   └── package.json
+├── analytics/                     # Python 3.11 + FastAPI Analytics Microservice
+│   ├── main.py                    # Microservice setup, secret guard, route mounts, Erlang-C
 │   ├── requirements.txt           # fastapi, uvicorn, pydantic, pytest
 │   ├── core/
-│   │   ├── bed_analytics.py       # Inpatient turnover & ALOS forecasting (Ishika)
-│   │   ├── queue_engine.py        # Erlang-C multi-server wait-time engine (Aarpan)
-│   │   └── city_analytics.py      # Regional strain index & referral optimizer (Chinmaya)
-│   ├── routers/
-│   │   ├── bed_router.py          # /analytics/beds/forecast & /turnover
-│   │   ├── queue_router.py        # /analytics/queue/estimate & /saturation
-│   │   └── city_router.py         # /analytics/city/strain-index & /recommend-referral
-│   └── tests/                     # Dedicated Pytest suites for each domain engine
-├── web/                           # React + Vite Frontend
+│   │   ├── bed_analytics.py       # Inpatient turnover & log-normal ALOS forecasting (Ishika)
+│   │   └── city_analytics.py      # Regional strain index (HSI) & referral optimizer (Chinmaya)
+│   └── routers/                   # Modular FastAPI sub-routers (bed_router, city_router)
+├── web/                           # React 18 + Vite Frontend Application
 │   ├── src/
-│   │   ├── styles/                # Modular stylesheets (tokens.css, layout.css, beds.css, queue.css)
-│   │   ├── components/            # Reusable UI components & dialogs
-│   │   ├── hooks/                 # Custom React hooks (useAuth, useBedManagement, useQueue, usePolling)
-│   │   └── pages/                 # Route views (Login, WardMap, QueueBoard, PatientRegister, CityDashboard)
+│   │   ├── components/            # Reusable UI components (AppShell, Badge, Sheet, PatientPicker)
+│   │   ├── context/               # Global state providers (AuthContext, ToastContext)
+│   │   ├── hooks/                 # Custom React hooks (usePolling, useSyncReporter)
+│   │   ├── lib/                   # apiClient.js, format.js, routes.js, analytics.js
+│   │   ├── pages/                 # Route views (LoginPage, BedsPage, PatientsPage, WaitlistPage, etc.)
+│   │   └── styles/                # Tailwind CSS & design tokens
+│   ├── index.html
+│   └── vite.config.js
 ├── db/
-│   └── migrations/                # Versioned SQL migrations (node-pg-migrate)
+│   └── migrations/                # Version-controlled SQL migrations (node-pg-migrate)
 │       ├── 001_identity_core.sql
 │       ├── 002_ward_bed_assignment.sql
 │       ├── 003_queue_core.sql
-│       └── 004_roles_and_rls.sql
-└── documentation/                 # Technical documentation & project deliverables
-    ├── Hospital_Management_System_Proposal.md # Full project proposal & equal work matrix
-    ├── Hospital_Queue_Bed_Management_10_Day_Build_Plan.md # 10-day execution timeline
-    ├── Hospital_Management_System_Complete_Specification.pdf # Complete PDF document
-    └── er_diagram.svg             # Entity-Relationship diagram
+│       ├── 004_waitlist_housekeeping.sql
+│       ├── 005_admission.sql
+│       ├── 006_city_referral_and_capacity.sql
+│       ├── 007_referral_replay_and_revocation.sql
+│       └── 007_waitlist_composite_fk.sql
+├── documentation/                 # Technical documentation & academic deliverables
+│   ├── AP_DE_CONCEPTS_AND_ARCHITECTURE.md # Master academic guide (AP + DE mappings)
+│   ├── Hospital_Management_System_Proposal.md # Project proposal & rubric distribution
+│   ├── Hospital_Queue_Bed_Management_10_Day_Build_Plan.md # 10-day build plan
+│   └── er_diagram.svg             # Relational ER diagram
+└── .github/
+    └── workflows/
+        └── ci.yml                 # GitHub Actions CI (postgres:16 container + npm test)
 ```
 
 ---
 
-## 4. Getting Started
+## 4. Key Engineering Highlights
 
-### 4.1. Prerequisites
+### Advanced Programming (AP) Highlights
+* **10-Stage Express 5 Middleware Pipeline:** Enforces sequential correlation ID injection, security hardening (`helmet`), multi-origin CORS, rate-limiting, body parsers, diagnostics, sub-routers, 404 fallback, and 4-argument centralized error handling.
+* **Cryptographic Guarantees:** Uses `node:crypto` for RFC-4122 correlation UUIDs, SHA-256 request hashing for idempotent referral replay, and Argon2id with constant-time dummy verification to defeat timing side-channel attacks.
+* **Domain Event Bus:** Subclassed `DomainEventBus extends EventEmitter` decoupling synchronous HTTP request/response handlers from asynchronous audit logging, telemetry, and notifications.
+* **Resilient Client Polling:** Custom React hook `usePolling` prevents layout thrashing and screen blanking by preserving cached data during transient network blips and surfacing a discreet connection status pill.
+
+### Data Engineering & DBMS (DE) Highlights
+* **Relational Normalization:** Complete Boyce-Codd Normal Form (BCNF) compliance across all 15+ database entities, ensuring zero redundant data storage and eliminating insertion/update/deletion anomalies.
+* **Multi-Layer Concurrency Defense:** Combines explicit ACID transactions (`withTransaction`), pessimistic row-level locks (`SELECT ... FOR UPDATE SKIP LOCKED`), optimistic `row_version` checks, and PostgreSQL transaction advisory locks (`pg_advisory_xact_lock`).
+* **Filtered Partial Unique Indexes:** Enforces critical business invariants natively at the database engine level:
+  * Single active occupant per physical bed: `bed_assignment (bed_id) WHERE released_at IS NULL`
+  * Single active inpatient admission per patient: `admission (patient_id) WHERE status = 'ACTIVE'`
+* **Advanced SQL Analytics:** High-performance multi-CTE analytical view (`v_hospital_capacity`) leveraging conditional `COUNT(...) FILTER (WHERE ...)` aggregations, division-by-zero protection (`CASE WHEN ... > 0`), and strict zero-PHI privacy compliance.
+* **Graph Cycle Prevention:** Recursive Common Table Expression (`WITH RECURSIVE`) in `mergePatients` preventing circular loops when merging duplicate patient records.
+
+---
+
+## 5. Getting Started
+
+### 5.1 Prerequisites
 * **Node.js** v20.x or higher & `npm`
 * **Python** 3.10+ & `pip`
-* **PostgreSQL** 16+ (or a remote Supabase instance)
+* **PostgreSQL** 16+ (or Supabase instance)
 
-### 4.2. Database Setup & Migrations
-From the repository root:
-1. Copy the environment configuration:
+### 5.2 Environment Setup
+1. **API Configuration:**
    ```bash
    cp api/.env.example api/.env
+   # Configure DATABASE_URL, JWT_SECRET, and WEB_ORIGIN in api/.env
    ```
-2. Configure `DATABASE_URL` in `api/.env`.
-3. Install dependencies and run migrations:
+2. **Web Configuration:**
    ```bash
-   cd api
-   npm install
-   npm run migrate up
-   ```
-4. Synchronize Prisma models (once database connection is established):
-   ```bash
-   npx prisma db pull
-   npx prisma generate
+   cp web/.env.example web/.env
+   # Configure VITE_API_URL in web/.env
    ```
 
-### 4.3. Starting the Node.js API
-From the `api/` directory:
+### 5.3 Database Setup & Migrations
+From the repository root:
 ```bash
-npm run dev
-# Server listening on http://localhost:4000
+cd api
+npm install
+npm run migrate up
 ```
 
-### 4.4. Starting the Python Analytics Service (Phase 2)
-```bash
-cd analytics
-python3 -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
-uvicorn main:app --reload --port 8000
-# Analytics API listening on http://localhost:8000 (OpenAPI docs at http://localhost:8000/docs)
-```
+### 5.4 Starting the Development Services
+* **Node.js Core API:**
+  ```bash
+  cd api
+  npm run dev
+  # API listening on http://localhost:3000 (Health check: http://localhost:3000/health)
+  ```
+* **React Web Frontend:**
+  ```bash
+  cd web
+  npm install
+  npm run dev
+  # Web application running on http://localhost:5173
+  ```
+* **Python Analytics Microservice (Optional):**
+  ```bash
+  cd analytics
+  python3 -m venv venv
+  source venv/bin/activate
+  pip install -r requirements.txt
+  uvicorn main:app --reload --port 8000
+  # Analytics service running on http://localhost:8000 (Docs: http://localhost:8000/docs)
+  ```
 
 ---
 
-## 5. Security & Concurrency Highlights
+## 6. Testing & Quality Verification
 
-* **Race-Condition-Free Bed Allocation:** Implements `SELECT ... FOR UPDATE SKIP LOCKED` inside explicit database transactions via `withTransaction()` to ensure simultaneous booking attempts can never double-assign a bed.
-* **Argon2id Authentication & Atomic Lockout:** Passwords hashed with OWASP-recommended Argon2id. 5 consecutive failed attempts trigger an atomic 15-minute lockout directly in the SQL update.
-* **Tenant Isolation:** Every operational query is scoped strictly by `hospital_id`. Staff users cannot read or modify data belonging to other hospitals.
-* **Idempotency Guarantees:** Critical mutations (admission, queue join, referrals) enforce `Idempotency-Key` headers. Retried requests return cached responses without duplicate side-effects.
+Automated testing is verified on every pull request via **GitHub Actions** ([ci.yml](.github/workflows/ci.yml)):
+
+```bash
+# Run API unit, validation, and concurrency test suites
+cd api
+npm test
+```
+
+Test coverage includes:
+* **Bed State Machine Transitions:** Validates strict state transitions (`AVAILABLE` $\to$ `OCCUPIED` $\to$ `CLEANING` $\to$ `AVAILABLE`).
+* **Patient Registration Validation:** Tests E.164 phone normalization and biological calendar date-of-birth constraints.
+* **High-Concurrency Stress Testing:** Executes 20 simultaneous HTTP POST admissions against 5 physical beds to verify that exactly 5 succeed (HTTP 201) and exactly 15 are rejected (HTTP 409) with zero database corruption.
+* **Frontend Production Build:** Built with Vite:
+  ```bash
+  cd web && npm run build
+  ```
 
 ---
 
-## 6. Testing & CI/CD
+## License
 
-The repository includes automated testing verified on every pull request via **GitHub Actions** (`.github/workflows/ci.yml`):
-* **API Integration Tests:** In-process Node test runner suites testing authentication, rate-limiting, and tenant isolation:
-  ```bash
-  cd api && npm test
-  ```
-* **Python Mathematical Tests (Phase 2):** Pytest suites testing Erlang-C calculations, ALOS models, and regional load-balancing.
-  ```bash
-  cd analytics && pytest
-  ```
+This project was developed for academic evaluation under the Advanced Programming (AP) and Data Engineering / DBMS (DE) curriculum.
