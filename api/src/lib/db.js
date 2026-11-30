@@ -1,10 +1,27 @@
 import pg from 'pg';
 const { Pool } = pg;
+
+const connectionString =
+  process.env.DATABASE_URL || 'postgres://postgres:postgres@localhost:5432/postgres';
+
+let sslOption = false;
+try {
+  const parsed = new URL(connectionString);
+  const isLocalHost = ['localhost', '127.0.0.1', 'postgres'].includes(parsed.hostname);
+  const sslMode = parsed.searchParams.get('sslmode');
+  if (!isLocalHost && sslMode !== 'disable') {
+    sslOption = { rejectUnauthorized: false };
+  }
+} catch {
+  sslOption = false;
+}
+
 export const pool = new Pool({
-    connectionString: process.env.DATABASE_URL || 'postgres://postgres:postgres@localhost:5432/postgres',
-    max:20,
-    idleTimeoutMillis:3000,
-    connectionTimeoutMillis:2000,
+  connectionString,
+  ...(sslOption ? { ssl: sslOption } : {}),
+  max: process.env.VERCEL ? 5 : 10,
+  idleTimeoutMillis: process.env.VERCEL ? 10000 : 3000,
+  connectionTimeoutMillis: 10000,
 });
 
 pool.on('error', (err) => {

@@ -10,8 +10,14 @@ async function seed() {
 
   await withTransaction(async (client) => {
     const db = await client.query('SELECT current_database() AS name');
-    if (!db.rows[0].name.endsWith('_demo') || db.rows[0].name !== process.env.SEED_DEMO_DATABASE) {
-      throw new Error('Set SEED_DEMO_DATABASE to the connected database name, which must end in _demo');
+    const dbName = db.rows[0].name;
+    const allowSeed =
+      dbName === process.env.SEED_DEMO_DATABASE &&
+      (dbName.endsWith('_demo') || process.env.ALLOW_DEMO_SEED === 'true');
+    if (!allowSeed) {
+      throw new Error(
+        'Set SEED_DEMO_DATABASE to the connected database name (must end in _demo, or set ALLOW_DEMO_SEED=true)'
+      );
     }
     // 1. Seed City
     const cityRes = await client.query(

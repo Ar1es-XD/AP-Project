@@ -1,6 +1,7 @@
 import { logger } from '../lib/logger.js';
 
-const ANALYTICS_URL = process.env.ANALYTICS_URL || 'http://localhost:8000';
+const ANALYTICS_URL =
+  process.env.ANALYTICS_URL || (process.env.VERCEL ? '' : 'http://localhost:8000');
 const ANALYTICS_SECRET = process.env.ANALYTICS_SECRET || process.env.ANALYTICS_SHARED_SECRET || 'dev-analytics-secret';
 const DEFAULT_TIMEOUT_MS = 2500;
 
@@ -10,12 +11,15 @@ const DEFAULT_TIMEOUT_MS = 2500;
  */
 export class AnalyticsClient {
   constructor(baseUrl = ANALYTICS_URL, secret = ANALYTICS_SECRET, timeoutMs = DEFAULT_TIMEOUT_MS) {
-    this.baseUrl = baseUrl.replace(/\/$/, '');
+    this.baseUrl = (baseUrl || '').replace(/\/$/, '');
     this.secret = secret;
     this.timeoutMs = timeoutMs;
   }
 
   async #request(endpoint, options = {}) {
+    if (!this.baseUrl) {
+      throw new Error('Analytics URL not configured in serverless mode');
+    }
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
 

@@ -15,6 +15,9 @@ import { queueRouter } from './routes/queue.routes.js';
 
 export const app = express();
 
+// Trust Vercel / reverse-proxy headers so express-rate-limit keys client IPs properly
+app.set('trust proxy', 1);
+
 // Stage 1: Correlation ID & Request Tracing Middleware
 app.use((req, res, next) => {
   const reqId = req.headers['x-request-id'] || crypto.randomUUID();
@@ -27,10 +30,22 @@ app.use((req, res, next) => {
 // Stage 2: Security Headers
 app.use(helmet());
 
-// Stage 3: CORS Configuration
+// Stage 3: CORS Configuration (supports comma-separated origins for Vercel + local dev)
+const allowedOrigins = (process.env.WEB_ORIGIN || 'http://localhost:5173')
+  .split(',')
+  .map((o) => o.trim().replace(/\/$/, ''))
+  .filter(Boolean);
+
 app.use(
   cors({
-    origin: process.env.WEB_ORIGIN || 'http://localhost:5173',
+    origin: (origin, callback) => {
+      if (!origin) return callback(null, true);
+      const cleanOrigin = origin.replace(/\/$/, '');
+      if (allowedOrigins.includes('*') || allowedOrigins.includes(cleanOrigin)) {
+        return callback(null, true);
+      }
+      return callback(null, false);
+    },
     credentials: true,
   })
 );
@@ -74,3 +89,5 @@ app.use((req, res) => {
 
 // Stage 10: Centralized Error Handler
 app.use(errorHandler);
+
+export default app;
