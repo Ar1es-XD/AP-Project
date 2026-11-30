@@ -11,6 +11,7 @@ import bedsRouter from './routes/beds.js';
 import waitlistRouter from './routes/waitlist.js';
 import housekeepingRouter from './routes/housekeeping.js';
 import adminRouter from './routes/admin.js';
+import { queueRouter } from './routes/queue.routes.js';
 
 export const app = express();
 
@@ -57,7 +58,8 @@ app.use('/waitlist', waitlistRouter);
 app.use('/housekeeping', housekeepingRouter);
 app.use('/admin', adminRouter);
 
-// Stage 8: Mount Core API v1 Routes
+// Stage 8: Mount Core API v1 & OPD Queue Routes
+app.use('/api/v1/queues', queueRouter);
 app.use('/api/v1', apiV1Router);
 
 // Stage 9: 404 Catch-All Handler
