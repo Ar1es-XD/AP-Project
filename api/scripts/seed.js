@@ -144,17 +144,62 @@ async function seed() {
       { name: 'John Doe', dob: '1985-04-12', sex: 'MALE', phone: '+12025550143', uhid: 'UHID-20261024-0001' },
       { name: 'Jane Smith', dob: '1992-09-21', sex: 'FEMALE', phone: '+12025550187', uhid: 'UHID-20261024-0002' },
       { name: 'Robert Johnson', dob: '1968-11-03', sex: 'MALE', phone: '+12025550199', uhid: 'UHID-20261024-0003' },
+      { name: 'Elena Patel', dob: '1979-07-15', sex: 'FEMALE', phone: '+12025550155', uhid: 'UHID-20261024-0004' },
+      { name: 'Marcus Vance', dob: '1962-01-28', sex: 'MALE', phone: '+12025550166', uhid: 'UHID-20261024-0005' },
     ];
 
+    const patientIds = {};
     for (const p of patients) {
-      await client.query(
+      const pRes = await client.query(
         `INSERT INTO patient (hospital_id, uhid, full_name, date_of_birth, sex, phone_e164)
          VALUES ($1, $2, $3, $4, $5, $6)
-         ON CONFLICT (hospital_id, uhid) DO NOTHING`,
+         ON CONFLICT (hospital_id, uhid) DO UPDATE SET full_name = EXCLUDED.full_name
+         RETURNING patient_id`,
         [hosp1Id, p.uhid, p.name, p.dob, p.sex, p.phone]
       );
+      patientIds[p.uhid] = pRes.rows[0].patient_id;
     }
     console.log(`✅ Seeded Sample Patients`);
+
+    // 7. Ensure seeded OCCUPIED beds have backing ACTIVE admissions & bed_assignments
+    const frontDeskId = '0473c68d-0a84-43e4-a6aa-ac9c2ba7be79';
+    const initialOccupants = [
+      { bedNumber: 'GEN-B103', uhid: 'UHID-20261024-0004', notes: 'Post-surgical recovery monitoring' },
+      { bedNumber: 'GEN-B106', uhid: 'UHID-20261024-0005', notes: 'Inpatient observation and IV antibiotics' },
+    ];
+
+    for (const occ of initialOccupants) {
+      const bedRow = await client.query(
+        `SELECT b.bed_id, b.status
+         FROM bed b
+         WHERE b.hospital_id = $1 AND b.bed_number = $2
+           AND NOT EXISTS (
+             SELECT 1 FROM bed_assignment ba WHERE ba.bed_id = b.bed_id AND ba.released_at IS NULL
+           )`,
+        [hosp1Id, occ.bedNumber]
+      );
+      const patientId = patientIds[occ.uhid];
+      if (bedRow.rowCount > 0 && bedRow.rows[0].status === 'OCCUPIED' && patientId) {
+        const activeAdm = await client.query(
+          `SELECT 1 FROM admission WHERE patient_id = $1 AND status = 'ACTIVE'`,
+          [patientId]
+        );
+        if (activeAdm.rowCount === 0) {
+          const adm = await client.query(
+            `INSERT INTO admission (hospital_id, patient_id, admitted_by, notes)
+             VALUES ($1, $2, $3, $4)
+             RETURNING admission_id`,
+            [hosp1Id, patientId, frontDeskId, occ.notes]
+          );
+          await client.query(
+            `INSERT INTO bed_assignment (bed_id, admission_id, hospital_id, assigned_by)
+             VALUES ($1, $2, $3, $4)`,
+            [bedRow.rows[0].bed_id, adm.rows[0].admission_id, hosp1Id, frontDeskId]
+          );
+        }
+      }
+    }
+    console.log(`✅ Synced active admissions for occupied beds`);
   });
 
   console.log('🎉 Database seeding completed successfully.');

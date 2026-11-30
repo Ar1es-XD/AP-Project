@@ -18,7 +18,7 @@ import { Sheet } from '../components/ui/Sheet';
 import { EmptyState, ErrorBanner, SkeletonGrid } from '../components/ui/EmptyState';
 import { PatientPicker } from '../components/shared/PatientPicker';
 import { useToast } from '../components/ui/Toast';
-import { formatTimeRemaining } from '../lib/analytics';
+import { formatRelativeTime, formatTimeRemaining } from '../lib/analytics';
 
 const STATUS_FILTERS = ['ALL', 'AVAILABLE', 'OCCUPIED', 'CLEANING', 'RESERVED'];
 
@@ -361,13 +361,18 @@ export function BedsPage() {
                 className="text-left bg-[var(--bg-surface)] hover:bg-[var(--bg-canvas)] border border-[var(--hairline)] hover:border-[var(--border-mute)] rounded-xl p-4 transition-all shadow-[0_1px_2px_rgba(32,21,21,0.03)] hover:shadow-[0_4px_12px_rgba(32,21,21,0.06)] flex flex-col justify-between gap-3 cursor-pointer"
               >
                 <div className="flex items-start justify-between gap-2 w-full">
-                  <div>
+                  <div className="min-w-0">
                     <div className="font-mono-data text-sm font-semibold text-[var(--ink)]">
                       {bed.bed_number}
                     </div>
                     <div className="text-xs text-[var(--ink-body-warm)] mt-0.5">
                       {bed.ward_name}
                     </div>
+                    {bed.status === 'OCCUPIED' && bed.patient_name && (
+                      <div className="text-[11px] text-[var(--ink-muted)] mt-1 truncate">
+                        {bed.patient_name}
+                      </div>
+                    )}
                   </div>
                   <Badge status={bed.status} />
                 </div>
@@ -473,6 +478,32 @@ export function BedsPage() {
             {/* Case 2: OCCUPIED -> Discharge or Transfer */}
             {activeBed.status === 'OCCUPIED' && (
               <div className="space-y-5">
+                {activeBed.patient_name && (
+                  <div className="rounded-xl px-4 py-3 bg-[var(--bg-canvas-soft)] border border-[var(--hairline)] space-y-1">
+                    <div className="text-[11px] font-medium text-[var(--ink-muted)]">
+                      Current Inpatient Occupant
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-sm font-semibold text-[var(--ink)]">
+                        {activeBed.patient_name}
+                      </span>
+                      {activeBed.patient_uhid && (
+                        <span className="font-mono-data text-xs text-[var(--ink-body-warm)]">
+                          {activeBed.patient_uhid}
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[11px] font-mono-data text-[var(--ink-muted)]">
+                      Admitted {formatRelativeTime(activeBed.admitted_at)}
+                    </div>
+                    {activeBed.admission_notes && (
+                      <p className="m-0 pt-1 text-xs text-[var(--ink-body-warm)] leading-relaxed">
+                        {activeBed.admission_notes}
+                      </p>
+                    )}
+                  </div>
+                )}
+
                 <div className="grid grid-cols-2 gap-1.5 bg-[var(--bg-canvas-soft)] p-1 rounded-lg border border-[var(--hairline)]">
                   <button
                     type="button"

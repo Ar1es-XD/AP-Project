@@ -15,9 +15,14 @@ router.get('/', requireRole('BED_MANAGER', 'NURSE', 'HOSPITAL_ADMIN', 'FRONT_DES
 
     let sql = `
       SELECT b.bed_id, b.bed_number, b.status, b.reserved_until, b.row_version,
-             w.ward_id, w.name AS ward_name, w.floor, w.ward_type
+             w.ward_id, w.name AS ward_name, w.floor, w.ward_type,
+             a.admission_id, a.admitted_at, a.notes AS admission_notes,
+             p.patient_id, p.full_name AS patient_name, p.uhid AS patient_uhid
       FROM bed b
       JOIN ward w ON w.ward_id = b.ward_id
+      LEFT JOIN bed_assignment ba ON ba.bed_id = b.bed_id AND ba.released_at IS NULL
+      LEFT JOIN admission a ON a.admission_id = ba.admission_id AND a.status = 'ACTIVE'
+      LEFT JOIN patient p ON p.patient_id = a.patient_id
       WHERE b.hospital_id = $1
     `;
     const params = [hospitalId];
@@ -52,6 +57,34 @@ router.post('/:bedId/admit', requireRole('BED_MANAGER', 'NURSE', 'FRONT_DESK'), 
     }
 
     const result = await withTransaction(async (client) => {
+      const patientRes = await client.query(
+        `SELECT patient_id, merged_into
+         FROM patient
+         WHERE patient_id = $1 AND hospital_id = $2`,
+        [patientId, hospitalId]
+      );
+
+      if (patientRes.rowCount === 0) {
+        const err = new Error('Patient not found in this hospital');
+        err.status = 404;
+        throw err;
+      }
+      if (patientRes.rows[0].merged_into) {
+        const err = new Error('Cannot admit a merged duplicate patient record');
+        err.status = 409;
+        throw err;
+      }
+
+      const activeAdm = await client.query(
+        `SELECT 1 FROM admission WHERE patient_id = $1 AND status = 'ACTIVE'`,
+        [patientId]
+      );
+      if (activeAdm.rowCount > 0) {
+        const err = new Error('Patient already has an active inpatient admission');
+        err.status = 409;
+        throw err;
+      }
+
       const bedRes = await client.query(
         `SELECT bed_id, status, row_version
          FROM bed
@@ -99,6 +132,17 @@ router.post('/:bedId/admit', requireRole('BED_MANAGER', 'NURSE', 'FRONT_DESK'), 
         err.status = 409;
         throw err;
       }
+
+      await client.query(
+        `UPDATE waitlist
+         SET status = 'ASSIGNED',
+             assigned_at = now(),
+             assigned_bed_id = $1
+         WHERE patient_id = $2
+           AND hospital_id = $3
+           AND status = 'WAITING'`,
+        [bedId, patientId, hospitalId]
+      );
 
       await writeAudit(client, {
         actorId: userId,

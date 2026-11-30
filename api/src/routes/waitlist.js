@@ -49,6 +49,26 @@ router.post('/', requireRole('BED_MANAGER', 'NURSE', 'FRONT_DESK'), async (req, 
       });
     }
 
+    const activeAdmission = await pool.query(
+      `SELECT 1 FROM admission WHERE patient_id = $1 AND status = 'ACTIVE'`,
+      [patientId]
+    );
+    if (activeAdmission.rowCount > 0) {
+      return res.status(409).json({
+        error: { code: 'Conflict', message: 'Patient already has an active inpatient admission' },
+      });
+    }
+
+    const existingWaitlist = await pool.query(
+      `SELECT 1 FROM waitlist WHERE hospital_id = $1 AND patient_id = $2 AND status = 'WAITING'`,
+      [hospitalId, patientId]
+    );
+    if (existingWaitlist.rowCount > 0) {
+      return res.status(409).json({
+        error: { code: 'Conflict', message: 'Patient is already waiting in the admission waitlist' },
+      });
+    }
+
     // Verify preferred ward belongs to user's hospital if provided
     if (preferredWardId) {
       const wardRes = await pool.query(
