@@ -354,7 +354,7 @@ export function WaitlistPage() {
         isOpen={addOpen}
         onClose={() => setAddOpen(false)}
         title="Queue Patient for Bed Waitlist"
-        subtitle="Creates a waiting inpatient admission request ordered by urgency"
+        subtitle="Queue an inpatient admission request by urgency"
       >
         <form onSubmit={handleAdd} className="space-y-4">
           {addError && (

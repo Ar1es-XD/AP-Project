@@ -562,7 +562,7 @@ export function CityPage() {
         isOpen={dispatchOpen}
         onClose={() => setDispatchOpen(false)}
         title="Dispatch Inter-Hospital Referral"
-        subtitle="Select an inpatient and receiving hospital to request a transfer"
+        subtitle="Request an inter-facility patient transfer"
       >
         <form onSubmit={handleDispatch} className="space-y-4">
           {dispatchError && (

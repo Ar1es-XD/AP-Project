@@ -504,7 +504,7 @@ export function PatientsPage() {
         isOpen={registerOpen}
         onClose={() => setRegisterOpen(false)}
         title="Register New Patient"
-        subtitle="Creates a permanent medical record and assigns a hospital UHID"
+        subtitle="Create a medical record and assign a hospital UHID"
       >
         <form
           onSubmit={(e) => {
