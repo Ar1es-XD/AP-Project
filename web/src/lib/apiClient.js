@@ -26,10 +26,16 @@ export async function apiRequest(endpoint, options = {}) {
   const data = await response.json().catch(() => null);
 
   if (!response.ok) {
+    const detailMessages = Array.isArray(data?.error?.details)
+      ? data.error.details.map((d) => d?.message).filter(Boolean)
+      : [];
+    const rawMsg = data?.error?.message || data?.message;
     const errorMessage =
-      data?.error?.message ||
-      data?.message ||
-      `Request failed with status ${response.status}`;
+      detailMessages.length > 0
+        ? detailMessages.join('. ')
+        : rawMsg && rawMsg !== 'Invalid request payload or query parameters'
+        ? rawMsg
+        : `Please review the entered fields (HTTP ${response.status})`;
 
     const error = new Error(errorMessage);
     error.status = response.status;

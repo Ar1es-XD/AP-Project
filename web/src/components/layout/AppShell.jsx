@@ -15,6 +15,7 @@ import {
 } from '@phosphor-icons/react';
 import { useAuth } from '../../context/AuthContext';
 import { ROUTE_CONFIG } from '../../lib/routes';
+import { formatRoleLabel } from '../../lib/format';
 
 const SyncContext = createContext({
   isStale: false,
@@ -158,13 +159,13 @@ export function AppShell() {
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-1">
+          <div className="flex flex-wrap gap-1.5">
             {roles.map((r) => (
               <span
                 key={r}
-                className="font-mono-data text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[var(--bg-canvas-soft)] text-[var(--ink-soft)] border border-[var(--hairline)]"
+                className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[var(--bg-canvas-soft)] text-[var(--ink-soft)] border border-[var(--hairline)]"
               >
-                {r}
+                {formatRoleLabel(r)}
               </span>
             ))}
           </div>
@@ -230,43 +231,24 @@ export function AppShell() {
             </div>
 
             <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
-              <div
-                className={`inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-full text-[11px] font-mono-data border ${
-                  syncMeta.isStale
-                    ? 'bg-[var(--status-warning-bg)] text-[var(--status-warning-fg)] border-[var(--status-warning-border)]'
-                    : 'bg-[var(--bg-canvas-soft)] text-[var(--ink-body-warm)] border-[var(--hairline)]'
-                }`}
-              >
-                <span
-                  className="w-1.5 h-1.5 rounded-full shrink-0"
-                  style={{
-                    backgroundColor: syncMeta.isStale
-                      ? 'var(--status-warning-fg)'
-                      : 'var(--status-available-fg)',
-                  }}
-                />
-                <span className="sm:hidden">
-                  {syncMeta.isStale
-                    ? 'Stale'
-                    : syncMeta.lastUpdated
-                    ? syncMeta.lastUpdated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-                    : 'Live'}
-                </span>
-                <span className="hidden sm:inline">
-                  {syncMeta.isStale
-                    ? 'Cached (retrying)'
-                    : syncMeta.lastUpdated
-                    ? `Synced ${syncMeta.lastUpdated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`
-                    : 'Live telemetry'}
-                </span>
-              </div>
+              {syncMeta.isStale && (
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-[var(--status-warning-bg)] text-[var(--status-warning-fg)] border border-[var(--status-warning-border)]">
+                  <span
+                    className="w-1.5 h-1.5 rounded-full shrink-0"
+                    style={{ backgroundColor: 'var(--status-warning-fg)' }}
+                    aria-hidden="true"
+                  />
+                  <span className="sm:hidden">Reconnecting</span>
+                  <span className="hidden sm:inline">Connection stale · Retrying</span>
+                </div>
+              )}
 
               {syncMeta.onRefresh && (
                 <button
                   type="button"
                   onClick={syncMeta.onRefresh}
                   title="Refresh view now"
-                  aria-label="Refresh telemetry data"
+                  aria-label="Refresh data"
                   className="btn-outline-hairline min-h-[34px] min-w-[34px] p-1.5 inline-flex items-center justify-center cursor-pointer"
                 >
                   <ArrowsClockwise size={15} />

@@ -5,17 +5,42 @@ import {
   LockKey,
   WarningCircle,
   ArrowRight,
-  CheckCircle,
-  Pulse,
+  Bed,
+  ClockCountdown,
+  Broom,
+  GlobeHemisphereEast,
   UserCircle,
+  MapPin,
 } from '@phosphor-icons/react';
-import { api } from '../lib/apiClient';
 import {
   useAuth,
   SEEDED_ACCOUNTS,
   getDefaultRouteForRoles,
   canAccessRoute,
 } from '../context/AuthContext';
+
+const WORKFLOW_MODULES = [
+  {
+    icon: Bed,
+    title: 'Wards & Bed Board',
+    detail: 'Live unit readiness, inpatient admissions, discharges & transfers',
+  },
+  {
+    icon: ClockCountdown,
+    title: 'Admission Waitlist',
+    detail: 'Priority triage queue aligned directly with available ward beds',
+  },
+  {
+    icon: Broom,
+    title: 'Room Turnaround',
+    detail: 'Environmental sanitization tracking from discharge to clean clearance',
+  },
+  {
+    icon: GlobeHemisphereEast,
+    title: 'Regional Referrals',
+    detail: 'Inter-facility bed capacity view and coordinated urgent transfers',
+  },
+];
 
 export function LoginPage() {
   const { login, isAuthenticated, roles } = useAuth();
@@ -27,7 +52,6 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorState, setErrorState] = useState(null);
-  const [health, setHealth] = useState(null);
 
   const resolveLandingRoute = (userRoles) => {
     if (returnTo && canAccessRoute(userRoles, returnTo)) {
@@ -41,21 +65,6 @@ export function LoginPage() {
       navigate(resolveLandingRoute(roles), { replace: true });
     }
   }, [isAuthenticated, navigate, returnTo, roles]);
-
-  useEffect(() => {
-    let active = true;
-    api
-      .health()
-      .then((res) => {
-        if (active) setHealth(res);
-      })
-      .catch(() => {
-        if (active) setHealth({ status: 'offline' });
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
 
   const submitCredentials = async (targetEmail, targetPassword) => {
     setErrorState(null);
@@ -89,9 +98,8 @@ export function LoginPage() {
 
   return (
     <div className="min-h-[100dvh] bg-[var(--bg-canvas)] text-[var(--ink)] grid grid-cols-1 lg:grid-cols-12">
-      {/* Editorial Warm Panel with ElevenLabs Pastel Ambient Depth */}
-      <section className="lg:col-span-6 relative overflow-hidden bg-[var(--bg-canvas-soft)] border-b lg:border-b-0 lg:border-r border-[var(--hairline)] p-5 sm:p-10 lg:p-14 xl:p-16 flex flex-col justify-between">
-        {/* Ambient Pastel Orbs (strictly decorative) */}
+      {/* Editorial Warm Studio Left Panel */}
+      <section className="lg:col-span-6 relative overflow-hidden bg-[var(--bg-canvas-soft)] border-b lg:border-b-0 lg:border-r border-[var(--hairline)] p-5 sm:p-10 lg:p-12 xl:p-14 flex flex-col justify-between gap-8">
         <div
           className="ambient-orb w-80 h-80 -top-20 -left-16 opacity-50"
           style={{ background: 'radial-gradient(circle, var(--orb-peach), transparent 70%)' }}
@@ -108,6 +116,7 @@ export function LoginPage() {
           aria-hidden="true"
         />
 
+        {/* Brand Masthead */}
         <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
           <div className="inline-flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-lg bg-[var(--ink)] flex items-center justify-center relative shrink-0">
@@ -117,53 +126,66 @@ export function LoginPage() {
                 aria-hidden="true"
               />
             </div>
-            <span className="text-base font-semibold tracking-tight text-[var(--ink)]">
-              MetroCare Operations
-            </span>
+            <div>
+              <div className="text-base font-semibold tracking-tight text-[var(--ink)] leading-tight">
+                MetroCare Operations
+              </div>
+              <div className="text-[11px] text-[var(--ink-muted)]">
+                Inpatient Bed &amp; Referral Network
+              </div>
+            </div>
           </div>
 
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--bg-surface)] border border-[var(--hairline)] text-xs font-mono-data text-[var(--ink-body-warm)]">
-            <Pulse
-              size={14}
-              weight="bold"
-              style={{
-                color:
-                  health?.status === 'ok'
-                    ? 'var(--status-available-fg)'
-                    : 'var(--status-warning-fg)',
-              }}
-            />
-            {health?.status === 'ok'
-              ? `API active · ${health.uptime_seconds}s`
-              : health?.status === 'offline'
-              ? 'API unreachable'
-              : 'Checking API...'}
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--bg-surface)]/90 border border-[var(--hairline)] text-xs font-medium text-[var(--ink-body-warm)]">
+            <MapPin size={13} className="text-[var(--accent-orange)]" />
+            Metro Metropolis
+          </span>
+        </div>
+
+        {/* Editorial Thesis + Clinical Workflow Index */}
+        <div className="relative z-10 space-y-6 max-w-xl">
+          <div>
+            <h1 className="font-editorial text-3xl sm:text-4xl xl:text-[42px] font-light tracking-[-0.025em] leading-[1.12] text-[var(--ink)] m-0">
+              Hospital capacity and regional patient flow, coordinated in real time.
+            </h1>
+            <p className="mt-3.5 text-sm sm:text-[15px] text-[var(--ink-body-warm)] leading-relaxed max-w-[54ch]">
+              Coordinate inpatient bed assignments, patient intake, room turnaround, and regional
+              transfers from one clinical command console.
+            </p>
+          </div>
+
+          {/* Hairline Operational Module Directory */}
+          <div className="rounded-xl bg-[var(--bg-surface)]/88 backdrop-blur-sm border border-[var(--hairline)] divide-y divide-[var(--hairline-soft)] shadow-[0_2px_12px_rgba(32,21,21,0.03)]">
+            {WORKFLOW_MODULES.map((mod) => {
+              const Icon = mod.icon;
+              return (
+                <div key={mod.title} className="px-4 py-3 flex items-start gap-3">
+                  <div className="w-8 h-8 rounded-lg bg-[var(--bg-canvas-soft)] border border-[var(--hairline)] flex items-center justify-center shrink-0 mt-0.5 text-[var(--accent-orange)]">
+                    <Icon size={16} weight="duotone" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-[var(--ink)]">{mod.title}</div>
+                    <div className="text-xs text-[var(--ink-body-warm)] leading-snug mt-0.5">
+                      {mod.detail}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
 
-        <div className="relative z-10 my-6 sm:my-8 lg:my-0 max-w-lg">
-          <h1 className="font-editorial text-3xl sm:text-4xl xl:text-5xl font-light tracking-[-0.025em] leading-[1.1] text-[var(--ink)] m-0">
-            Hospital capacity and regional patient flow, coordinated in real time.
-          </h1>
-          <p className="mt-4 sm:mt-5 text-sm sm:text-[15px] text-[var(--ink-body-warm)] leading-relaxed max-w-[54ch]">
-            Unified bed allocation with row-level locking, UHID patient intake, housekeeping
-            turnaround tracking, and cross-facility strain monitoring.
-          </p>
-        </div>
-
-        <div className="relative z-10 pt-4 sm:pt-6 border-t border-[var(--hairline-strong)]/60 flex flex-wrap items-center justify-between gap-2 sm:gap-4 text-xs text-[var(--ink-body-warm)]">
-          <div className="flex items-center gap-2">
-            <CheckCircle size={15} weight="fill" className="text-[var(--status-available-fg)] shrink-0" />
-            <span>Tenant-scoped JWT &amp; Argon2id verification</span>
-          </div>
-          <span className="font-mono-data text-[var(--ink-muted)]">
-            5-attempt lockout protection active
+        {/* Network Campuses Footer */}
+        <div className="relative z-10 pt-4 border-t border-[var(--hairline-strong)]/60 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--ink-body-warm)]">
+          <span className="font-medium text-[var(--ink-soft)]">MetroCare Health System</span>
+          <span className="text-[var(--ink-muted)]">
+            Metro Memorial Hospital · St. Jude Regional Healthcare
           </span>
         </div>
       </section>
 
       {/* Authentication Workspace */}
-      <section className="lg:col-span-6 p-5 sm:p-10 lg:p-14 xl:p-16 flex items-center justify-center bg-[var(--bg-canvas)]">
+      <section className="lg:col-span-6 p-5 sm:p-10 lg:p-12 xl:p-14 flex items-center justify-center bg-[var(--bg-canvas)]">
         <div className="w-full max-w-[464px] space-y-6">
           <div>
             <h2 className="text-2xl font-semibold tracking-tight text-[var(--ink)] m-0">
@@ -247,12 +269,12 @@ export function LoginPage() {
               disabled={submitting}
               className="btn-primary-orange w-full h-11 px-5 text-[15px] inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
             >
-              <span>{submitting ? 'Verifying credentials...' : 'Sign In to Console'}</span>
+              <span>{submitting ? 'Signing in...' : 'Sign In to Console'}</span>
               <ArrowRight size={16} weight="bold" />
             </button>
           </form>
 
-          {/* Seeded Staff Directory Quick-Fill (for seeded local/demo evaluation) */}
+          {/* Seeded Staff Directory Quick-Fill */}
           <div className="bg-[var(--bg-canvas-soft)] border border-[var(--hairline)] rounded-xl p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-semibold text-[var(--ink-soft)]">

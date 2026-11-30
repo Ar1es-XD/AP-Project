@@ -1,8 +1,8 @@
 export const ROUTE_CONFIG = [
   {
     path: '/beds',
-    title: 'Bed Topology & Admissions',
-    navLabel: 'Bed Topology',
+    title: 'Wards & Bed Board',
+    navLabel: 'Wards & Beds',
     group: 'Clinical Operations',
     roles: ['BED_MANAGER', 'NURSE', 'FRONT_DESK', 'HOSPITAL_ADMIN'],
   },
@@ -15,14 +15,14 @@ export const ROUTE_CONFIG = [
   },
   {
     path: '/patients',
-    title: 'Patient Registry & UHID Intake',
+    title: 'Patient Registry',
     navLabel: 'Patient Registry',
     group: 'Clinical Operations',
     roles: ['FRONT_DESK', 'NURSE', 'DOCTOR', 'BED_MANAGER', 'HOSPITAL_ADMIN'],
   },
   {
     path: '/housekeeping',
-    title: 'Environmental Sanitization',
+    title: 'Housekeeping & Turnaround',
     navLabel: 'Housekeeping',
     group: 'Clinical Operations',
     roles: ['HOUSEKEEPING', 'BED_MANAGER', 'HOSPITAL_ADMIN'],
@@ -30,14 +30,14 @@ export const ROUTE_CONFIG = [
   {
     path: '/city',
     title: 'Regional Capacity & Referrals',
-    navLabel: 'City Grid & Referrals',
+    navLabel: 'Regional Network',
     group: 'Network & Admin',
     roles: ['CITY_VIEWER', 'HOSPITAL_ADMIN', 'BED_MANAGER', 'DOCTOR', 'NURSE'],
   },
   {
     path: '/admin',
-    title: 'Facility Architecture & Diagnostics',
-    navLabel: 'Facility Admin',
+    title: 'Facility & Ward Setup',
+    navLabel: 'Facility Setup',
     group: 'Network & Admin',
     roles: ['HOSPITAL_ADMIN', 'BED_MANAGER'],
   },

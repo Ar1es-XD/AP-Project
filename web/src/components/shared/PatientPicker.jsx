@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { MagnifyingGlass, UserCheck, X } from '@phosphor-icons/react';
 import { api } from '../../lib/apiClient';
+import { formatEnumLabel } from '../../lib/format';
 
 /**
  * Reusable live hospital patient search & selection control.
@@ -59,7 +60,7 @@ export function PatientPicker({ selectedPatient, onSelect, label = 'Patient' }) 
               </div>
               <div className="text-xs font-mono-data text-[var(--ink-muted)] truncate">
                 {selectedPatient.uhid}
-                {selectedPatient.sex ? ` · ${selectedPatient.sex}` : ''}
+                {selectedPatient.sex ? ` · ${formatEnumLabel(selectedPatient.sex)}` : ''}
               </div>
             </div>
           </div>

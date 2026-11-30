@@ -131,13 +131,24 @@ export async function searchPatients({
     conditions.push(`p.uhid = $${paramIdx++}`);
     params.push(uhid.trim().toUpperCase());
   } else if (phone) {
+    const compactPhone = phone.trim().replace(/[\s\-().]/g, '');
     conditions.push(`p.phone_e164 LIKE $${paramIdx++}`);
-    params.push(`%${phone.trim()}%`);
+    params.push(`%${compactPhone}%`);
   } else if (searchTerm) {
-    const term = `%${searchTerm.trim()}%`;
-    conditions.push(`(p.full_name ILIKE $${paramIdx} OR p.uhid ILIKE $${paramIdx} OR p.phone_e164 LIKE $${paramIdx})`);
-    params.push(term);
-    paramIdx++;
+    const rawTerm = searchTerm.trim();
+    const term = `%${rawTerm}%`;
+    const compactDigits = rawTerm.replace(/[\s\-().]/g, '');
+    if (compactDigits && compactDigits !== rawTerm && /^[\d+\s\-().]+$/.test(rawTerm)) {
+      conditions.push(
+        `(p.full_name ILIKE $${paramIdx} OR p.uhid ILIKE $${paramIdx} OR p.phone_e164 LIKE $${paramIdx + 1})`
+      );
+      params.push(term, `%${compactDigits}%`);
+      paramIdx += 2;
+    } else {
+      conditions.push(`(p.full_name ILIKE $${paramIdx} OR p.uhid ILIKE $${paramIdx} OR p.phone_e164 LIKE $${paramIdx})`);
+      params.push(term);
+      paramIdx++;
+    }
   }
 
   const limitParam = `$${paramIdx++}`;

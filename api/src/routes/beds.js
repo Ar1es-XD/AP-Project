@@ -255,7 +255,7 @@ router.post('/:bedId/transfer', requireRole('BED_MANAGER', 'NURSE'), async (req,
 
     await withTransaction(async (client) => {
       const bedsRes = await client.query(
-        `SELECT bed_id, status, row_version
+        `SELECT bed_id, bed_number, status, row_version
          FROM bed
          WHERE bed_id IN ($1, $2) AND hospital_id = $3
          FOR UPDATE SKIP LOCKED`,
@@ -318,7 +318,7 @@ router.post('/:bedId/transfer', requireRole('BED_MANAGER', 'NURSE'), async (req,
       await client.query(
         `INSERT INTO housekeeping_task (hospital_id, bed_id, status, notes)
          VALUES ($1, $2, 'PENDING', $3)`,
-        [hospitalId, bedId, `Released after patient transfer to bed ${newBedId}`]
+        [hospitalId, bedId, `Released after patient transfer to ${toBed.bed_number || newBedId}`]
       );
 
       await writeAudit(client, {

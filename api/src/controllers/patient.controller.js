@@ -7,11 +7,37 @@ import {
   mergePatients,
 } from '../services/patient.service.js';
 
-const registerPatientSchema = z.object({
+const normalizedPhoneSchema = z.preprocess(
+  (val) => {
+    if (typeof val !== 'string') return val;
+    const cleaned = val.trim().replace(/[\s\-().]/g, '');
+    return cleaned === '' ? undefined : cleaned;
+  },
+  z
+    .string()
+    .regex(/^\+?[1-9]\d{1,14}$/, 'Enter a valid phone number (e.g. +91 98765 43210)')
+    .optional()
+);
+
+const validPastDateSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date of birth must be YYYY-MM-DD')
+  .refine((val) => {
+    const [y, m, d] = val.split('-').map(Number);
+    const parsed = new Date(Date.UTC(y, m - 1, d));
+    const isRealDate =
+      parsed.getUTCFullYear() === y &&
+      parsed.getUTCMonth() === m - 1 &&
+      parsed.getUTCDate() === d;
+    if (!isRealDate) return false;
+    return val <= new Date().toISOString().slice(0, 10);
+  }, 'Date of birth must be a valid calendar date not in the future');
+
+export const registerPatientSchema = z.object({
   fullName: z.string().trim().min(2, 'Full name must be at least 2 characters'),
-  dateOfBirth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date of birth must be YYYY-MM-DD'),
+  dateOfBirth: validPastDateSchema,
   sex: z.enum(['MALE', 'FEMALE', 'OTHER']).optional(),
-  phoneE164: z.string().regex(/^\+?[1-9]\d{1,14}$/, 'Invalid phone number').optional(),
+  phoneE164: normalizedPhoneSchema,
   hospitalId: z.string().uuid().optional(),
   allowDuplicatePhone: z.boolean().optional().default(false),
 });

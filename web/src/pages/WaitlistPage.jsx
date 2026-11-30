@@ -4,6 +4,7 @@ import {
   Plus,
   Bed as BedIcon,
   CheckCircle,
+  MagnifyingGlass,
 } from '@phosphor-icons/react';
 import { api } from '../lib/apiClient';
 import { usePolling } from '../hooks/usePolling';
@@ -13,13 +14,13 @@ import { Sheet } from '../components/ui/Sheet';
 import { EmptyState, ErrorBanner, SkeletonRows } from '../components/ui/EmptyState';
 import { PatientPicker } from '../components/shared/PatientPicker';
 import { useToast } from '../components/ui/Toast';
-import { formatRelativeTime } from '../lib/analytics';
+import { formatElapsedDuration, formatEnumLabel } from '../lib/format';
 
 function priorityMeta(priorityNum) {
-  if (priorityNum >= 3) return { label: 'EMERGENCY', status: 'EMERGENCY' };
-  if (priorityNum === 2) return { label: 'URGENT', status: 'URGENT' };
-  if (priorityNum === 1) return { label: 'ELEVATED', status: 'ELEVATED' };
-  return { label: 'ROUTINE', status: 'ROUTINE' };
+  if (priorityNum >= 3) return { tier: 'HIGH', label: 'Emergency', status: 'EMERGENCY' };
+  if (priorityNum === 2) return { tier: 'HIGH', label: 'Urgent', status: 'URGENT' };
+  if (priorityNum === 1) return { tier: 'ELEVATED', label: 'Elevated', status: 'ELEVATED' };
+  return { tier: 'ROUTINE', label: 'Routine', status: 'ROUTINE' };
 }
 
 export function WaitlistPage() {
@@ -51,6 +52,9 @@ export function WaitlistPage() {
     return Array.from(map.values());
   }, [beds]);
 
+  const [priorityFilter, setPriorityFilter] = useState('ALL');
+  const [searchTerm, setSearchTerm] = useState('');
+
   // Add waitlist drawer
   const [addOpen, setAddOpen] = useState(false);
   const [selectedPatient, setSelectedPatient] = useState(null);
@@ -65,6 +69,33 @@ export function WaitlistPage() {
   const [chosenBedId, setChosenBedId] = useState('');
   const [assignBusy, setAssignBusy] = useState(false);
   const [assignError, setAssignError] = useState(null);
+
+  const counts = useMemo(() => {
+    let high = 0;
+    let elevated = 0;
+    let routine = 0;
+    waitlist.forEach((w) => {
+      if (Number(w.priority) >= 2) high += 1;
+      else if (Number(w.priority) === 1) elevated += 1;
+      else routine += 1;
+    });
+    return { total: waitlist.length, high, elevated, routine };
+  }, [waitlist]);
+
+  const filteredWaitlist = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return waitlist.filter((entry) => {
+      const p = Number(entry.priority);
+      if (priorityFilter === 'HIGH' && p < 2) return false;
+      if (priorityFilter === 'ELEVATED' && p !== 1) return false;
+      if (priorityFilter === 'ROUTINE' && p !== 0) return false;
+      if (q) {
+        const hay = `${entry.full_name} ${entry.uhid} ${entry.notes || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [waitlist, priorityFilter, searchTerm]);
 
   const handleAdd = async (e) => {
     e.preventDefault();
@@ -110,7 +141,7 @@ export function WaitlistPage() {
       pushToast({
         type: 'success',
         title: `Admitted to ${target?.bed_number || 'bed'}`,
-        message: `${assignEntry.full_name} allocated bed lock.`,
+        message: `${assignEntry.full_name} admitted to ${target?.bed_number || 'assigned bed'}.`,
       });
       setAssignEntry(null);
       setChosenBedId('');
@@ -130,14 +161,11 @@ export function WaitlistPage() {
             Admission Waitlist
           </h2>
           <p className="m-0 mt-1 text-xs text-[var(--ink-body-warm)]">
-            Priority-ordered inpatient admission requests awaiting bed availability.
+            Incoming inpatient admission requests ordered by clinical urgency and wait duration.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <span className="font-mono-data text-xs px-3 py-1.5 rounded-lg bg-[var(--bg-canvas-soft)] border border-[var(--hairline)] text-[var(--ink-body-warm)]">
-            {availableBeds.length} available beds now
-          </span>
           {canModify && (
             <button
               type="button"
@@ -154,17 +182,89 @@ export function WaitlistPage() {
         </div>
       </div>
 
+      {/* Clickable Triage Summary Strip */}
+      <div className="bg-[var(--hairline)] border border-[var(--hairline)] rounded-xl overflow-hidden grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-px">
+        {[
+          { key: 'ALL', label: 'Total Waiting', value: counts.total, tone: 'var(--ink)' },
+          { key: 'HIGH', label: 'Urgent / Emergency', value: counts.high, tone: 'var(--status-critical-fg)' },
+          { key: 'ELEVATED', label: 'Elevated Priority', value: counts.elevated, tone: 'var(--status-warning-fg)' },
+          { key: 'ROUTINE', label: 'Routine', value: counts.routine, tone: 'var(--ink-body-warm)' },
+          { key: null, label: 'Beds Ready Now', value: availableBeds.length, tone: 'var(--status-available-fg)' },
+        ].map((item) => {
+          const isFilter = item.key !== null;
+          const active = isFilter && priorityFilter === item.key;
+          const Comp = isFilter ? 'button' : 'div';
+          return (
+            <Comp
+              key={item.label}
+              {...(isFilter
+                ? { type: 'button', onClick: () => setPriorityFilter(item.key) }
+                : {})}
+              className={`bg-[var(--bg-surface)] px-4 py-3 text-left border-none transition-colors ${
+                isFilter ? 'cursor-pointer hover:bg-[var(--bg-canvas)]' : ''
+              } ${active ? 'ring-1 ring-inset ring-[var(--accent-orange)] bg-[var(--accent-orange-tint)]/35' : ''}`}
+            >
+              <div className="text-[11px] font-medium text-[var(--ink-muted)]">{item.label}</div>
+              <div className="mt-1 text-xl font-semibold font-mono-data" style={{ color: item.tone }}>
+                {item.value}
+              </div>
+            </Comp>
+          );
+        })}
+      </div>
+
+      {/* Search & Filter Toolbar */}
+      <div className="bg-[var(--bg-canvas-soft)] border border-[var(--hairline)] rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="relative flex-1 max-w-md">
+          <MagnifyingGlass
+            size={15}
+            className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ink-muted)] pointer-events-none"
+          />
+          <input
+            type="text"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder="Filter by patient name, UHID, or care notes..."
+            aria-label="Filter waitlist entries"
+            className="w-full h-9 pl-9 pr-3 text-base sm:text-xs bg-[var(--bg-surface)] text-[var(--ink)] placeholder:text-[var(--ink-muted)] border border-[var(--hairline-strong)] rounded-lg"
+          />
+        </div>
+
+        <div className="text-xs text-[var(--ink-muted)] font-mono-data">
+          Showing {filteredWaitlist.length} of {waitlist.length} waiting
+        </div>
+      </div>
+
       {isLoading && !waitlistData ? (
         <SkeletonRows rows={5} />
       ) : error && !waitlistData ? (
         <ErrorBanner message={error.message} onRetry={refetch} />
-      ) : waitlist.length === 0 ? (
+      ) : filteredWaitlist.length === 0 ? (
         <EmptyState
           icon={ClockCountdown}
-          title="No patients waiting for bed assignment"
-          description="Patients queued when wards are saturated appear here sorted by priority and wait time."
+          title={
+            waitlist.length === 0
+              ? 'No patients waiting for bed assignment'
+              : 'No waitlist requests match your filters'
+          }
+          description={
+            waitlist.length === 0
+              ? 'Patients queued when units are full appear here ordered by clinical urgency and wait duration.'
+              : 'Clear the active priority filter or search query to view all queued requests.'
+          }
           action={
-            canModify && (
+            waitlist.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setPriorityFilter('ALL');
+                  setSearchTerm('');
+                }}
+                className="btn-outline-hairline px-4 py-2 text-xs cursor-pointer"
+              >
+                Reset filters
+              </button>
+            ) : canModify ? (
               <button
                 type="button"
                 onClick={() => setAddOpen(true)}
@@ -172,7 +272,7 @@ export function WaitlistPage() {
               >
                 Add Waitlist Entry
               </button>
-            )
+            ) : null
           }
         />
       ) : (
@@ -184,13 +284,13 @@ export function WaitlistPage() {
                   <th className="py-2.5 px-4 font-semibold">Priority</th>
                   <th className="py-2.5 px-4 font-semibold">Patient</th>
                   <th className="py-2.5 px-4 font-semibold">UHID</th>
-                  <th className="py-2.5 px-4 font-semibold">Wait Duration</th>
-                  <th className="py-2.5 px-4 font-semibold">Notes</th>
-                  <th className="py-2.5 px-4 font-semibold text-right">Allocation</th>
+                  <th className="py-2.5 px-4 font-semibold">Waiting</th>
+                  <th className="py-2.5 px-4 font-semibold">Care Notes</th>
+                  <th className="py-2.5 px-4 font-semibold text-right">Placement</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--hairline)]">
-                {waitlist.map((entry) => {
+                {filteredWaitlist.map((entry) => {
                   const meta = priorityMeta(entry.priority);
                   return (
                     <tr
@@ -198,7 +298,7 @@ export function WaitlistPage() {
                       className="hover:bg-[var(--bg-canvas-soft)]/60 transition-colors"
                     >
                       <td data-label="Priority" className="py-3 px-4 whitespace-nowrap">
-                        <Badge status={meta.status} label={`${meta.label} (${entry.priority})`} />
+                        <Badge status={meta.status} label={meta.label} />
                       </td>
                       <td data-label="Patient" className="py-3 px-4 font-medium text-[var(--ink)]">
                         {entry.full_name}
@@ -210,14 +310,14 @@ export function WaitlistPage() {
                         {entry.uhid}
                       </td>
                       <td
-                        data-label="Wait Duration"
+                        data-label="Waiting"
                         className="py-3 px-4 font-mono-data text-xs text-[var(--ink-body-warm)]"
                       >
-                        {formatRelativeTime(entry.requested_at)}
+                        {formatElapsedDuration(entry.requested_at)}
                       </td>
                       <td
-                        data-label="Notes"
-                        className="py-3 px-4 text-xs text-[var(--ink-body-warm)] md:max-w-[140px] xl:max-w-xs truncate"
+                        data-label="Care Notes"
+                        className="py-3 px-4 text-xs text-[var(--ink-body-warm)] md:max-w-[180px] xl:max-w-xs truncate"
                       >
                         {entry.notes || '—'}
                       </td>
@@ -254,7 +354,7 @@ export function WaitlistPage() {
         isOpen={addOpen}
         onClose={() => setAddOpen(false)}
         title="Queue Patient for Bed Waitlist"
-        subtitle="Adds waiting inpatient request with priority weight"
+        subtitle="Creates a waiting inpatient admission request ordered by urgency"
       >
         <form onSubmit={handleAdd} className="space-y-4">
           {addError && (
@@ -283,7 +383,7 @@ export function WaitlistPage() {
                 htmlFor="wl-priority"
                 className="block text-xs font-semibold text-[var(--ink-soft)]"
               >
-                Clinical Priority
+                Clinical Urgency
               </label>
               <select
                 id="wl-priority"
@@ -291,10 +391,10 @@ export function WaitlistPage() {
                 onChange={(e) => setPriority(Number(e.target.value))}
                 className="w-full h-10 px-3 text-base sm:text-sm bg-[var(--bg-surface)] text-[var(--ink)] border border-[var(--hairline-strong)] rounded-lg"
               >
-                <option value={0}>0 · Routine</option>
-                <option value={1}>1 · Elevated</option>
-                <option value={2}>2 · Urgent</option>
-                <option value={3}>3 · Emergency / ICU</option>
+                <option value={0}>Routine</option>
+                <option value={1}>Elevated</option>
+                <option value={2}>Urgent</option>
+                <option value={3}>Emergency / Critical</option>
               </select>
             </div>
 
@@ -314,7 +414,7 @@ export function WaitlistPage() {
                 <option value="">Any suitable ward</option>
                 {wards.map((w) => (
                   <option key={w.ward_id} value={w.ward_id}>
-                    {w.ward_name} ({w.ward_type || 'Ward'})
+                    {w.ward_name} ({formatEnumLabel(w.ward_type || 'Ward')})
                   </option>
                 ))}
               </select>
@@ -330,7 +430,7 @@ export function WaitlistPage() {
               rows={3}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="Telemetry required, oxygen line, telemetry transfer..."
+              placeholder="Cardiac monitoring required, oxygen support, isolation precautions..."
               className="w-full p-3 text-base sm:text-sm bg-[var(--bg-surface)] text-[var(--ink)] placeholder:text-[var(--ink-muted)] border border-[var(--hairline-strong)] rounded-lg"
             />
           </div>
@@ -373,7 +473,7 @@ export function WaitlistPage() {
                 htmlFor="assign-bed-select"
                 className="block text-xs font-semibold text-[var(--ink-soft)]"
               >
-                Select Available Bed ({availableBeds.length} ready)
+                Select Ready Bed ({availableBeds.length} ready)
               </label>
               <select
                 id="assign-bed-select"
@@ -385,7 +485,7 @@ export function WaitlistPage() {
                 <option value="">Choose an available bed...</option>
                 {availableBeds.map((b) => (
                   <option key={b.bed_id} value={b.bed_id}>
-                    {b.bed_number} — {b.ward_name} ({b.ward_type || 'Ward'})
+                    {b.bed_number} — {b.ward_name} ({formatEnumLabel(b.ward_type || 'Ward')})
                   </option>
                 ))}
               </select>
@@ -397,7 +497,7 @@ export function WaitlistPage() {
               className="btn-primary-orange w-full h-11 px-4 text-sm inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
             >
               <CheckCircle size={16} weight="bold" />
-              {assignBusy ? 'Admitting patient...' : 'Confirm Bed Allocation'}
+              {assignBusy ? 'Admitting patient...' : 'Confirm Bed Placement'}
             </button>
           </form>
         )}

@@ -2,6 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { ShieldWarning, ArrowLeft, SignOut } from '@phosphor-icons/react';
 import { useAuth, getDefaultRouteForRoles } from '../../context/AuthContext';
+import { formatRoleLabel } from '../../lib/format';
 
 export function RequireRole({ allowedRoles, children }) {
   const { roles, hasRole, logout } = useAuth();
@@ -19,13 +20,13 @@ export function RequireRole({ allowedRoles, children }) {
             Access restricted for your role
           </h2>
           <p className="text-sm text-[var(--ink-body-warm)] mt-2 mb-5 leading-relaxed">
-            This clinical view requires one of the following permissions:{' '}
-            <span className="font-mono-data text-xs font-medium text-[var(--ink)]">
-              {allowedRoles.join(', ')}
+            This clinical view requires one of the following roles:{' '}
+            <span className="font-medium text-[var(--ink)]">
+              {allowedRoles.map(formatRoleLabel).join(', ')}
             </span>
-            . Your active session holds{' '}
-            <span className="font-mono-data text-xs font-medium text-[var(--ink)]">
-              {roles.length ? roles.join(', ') : 'NO_ROLE'}
+            . Your active account holds{' '}
+            <span className="font-medium text-[var(--ink)]">
+              {roles.length ? roles.map(formatRoleLabel).join(', ') : 'No assigned role'}
             </span>
             .
           </p>

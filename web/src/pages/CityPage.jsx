@@ -4,7 +4,6 @@ import {
   WarningCircle,
   CheckCircle,
   XCircle,
-  Key,
   ShieldCheck,
 } from '@phosphor-icons/react';
 import { api } from '../lib/apiClient';
@@ -16,6 +15,7 @@ import { EmptyState, ErrorBanner, SkeletonRows } from '../components/ui/EmptySta
 import { PatientPicker } from '../components/shared/PatientPicker';
 import { useToast } from '../components/ui/Toast';
 import { calculateCityStrain, rankReferralCandidates, formatTimeRemaining } from '../lib/analytics';
+import { formatEnumLabel } from '../lib/format';
 
 export function CityPage() {
   const { user, hasRole } = useAuth();
@@ -125,10 +125,11 @@ export function CityPage() {
         },
         idempotencyKey
       );
+      const destFac = facilities.find((f) => f.hospital_id === destinationId);
       pushToast({
         type: 'success',
-        title: res._idempotentReplay ? 'Referral replayed (X-Cache: HIT)' : 'Referral dispatched',
-        message: `${selectedPatient.full_name} routed with key ${idempotencyKey.slice(0, 8)}...`,
+        title: res._idempotentReplay ? 'Transfer request already recorded' : 'Referral sent',
+        message: `${selectedPatient.full_name} referred to ${destFac?.hospital_name || 'receiving facility'}.`,
       });
       setDispatchOpen(false);
       await refetchRefs();
@@ -145,7 +146,7 @@ export function CityPage() {
       pushToast({
         type: 'success',
         title: `Referral ${nextStatus.toLowerCase()}`,
-        message: `Updated transfer status to ${nextStatus}.`,
+        message: `Referral marked ${formatEnumLabel(nextStatus).toLowerCase()}.`,
       });
       await refetchRefs();
     } catch (err) {
@@ -166,7 +167,7 @@ export function CityPage() {
             Regional Capacity Grid &amp; Referral Hub
           </h2>
           <p className="m-0 mt-1 text-xs text-[var(--ink-body-warm)]">
-            Zero-PHI cross-hospital census aggregated from live capacity views &amp; inter-facility transfers.
+            Regional hospital bed availability, strain overview, and inter-facility patient transfers.
           </p>
         </div>
 
@@ -211,41 +212,73 @@ export function CityPage() {
               <span className="text-xs text-[var(--ink-muted)] font-mono-data">/ 1.00 scale</span>
             </div>
             <p className="m-0 text-xs text-[var(--ink-body-warm)] leading-relaxed">
-              Weighted composite across regional ICU (40%), general ward utilization (30%), and
-              live outpatient load (30%).
+              Composite regional index combining ICU demand, general ward occupancy, and outpatient load.
             </p>
           </div>
 
-          <div className="lg:col-span-7 bg-[var(--hairline)] border border-[var(--hairline)] rounded-xl overflow-hidden grid grid-cols-2 sm:grid-cols-4 gap-px">
-            {[
-              { label: 'Facilities', value: summary.total_hospitals ?? 0 },
-              { label: 'Total / Free Beds', value: `${summary.available_beds ?? 0}/${summary.total_beds ?? 0}` },
-              {
-                label: 'ICU Occupancy',
-                value: `${Math.round(Number(summary.regional_icu_occupancy_rate || 0) * 100)}%`,
-              },
-              { label: 'Active Queue', value: summary.active_queue_count ?? 0 },
-            ].map((stat) => (
-              <div key={stat.label} className="bg-[var(--bg-surface)] px-4 py-3.5">
-                <div className="text-[11px] font-medium text-[var(--ink-muted)]">{stat.label}</div>
-                <div className="mt-1 font-mono-data text-lg font-semibold text-[var(--ink)]">
-                  {stat.value}
+          <div className="lg:col-span-7 space-y-3">
+            <div className="bg-[var(--hairline)] border border-[var(--hairline)] rounded-xl overflow-hidden grid grid-cols-2 sm:grid-cols-4 gap-px">
+              {[
+                { label: 'Facilities', value: summary.total_hospitals ?? 0 },
+                { label: 'Available / Total', value: `${summary.available_beds ?? 0}/${summary.total_beds ?? 0}` },
+                {
+                  label: 'ICU Occupancy',
+                  value: `${Math.round(Number(summary.regional_icu_occupancy_rate || 0) * 100)}%`,
+                },
+                { label: 'Active Queue', value: summary.active_queue_count ?? 0 },
+              ].map((stat) => (
+                <div key={stat.label} className="bg-[var(--bg-surface)] px-4 py-3.5">
+                  <div className="text-[11px] font-medium text-[var(--ink-muted)]">{stat.label}</div>
+                  <div className="mt-1 font-mono-data text-lg font-semibold text-[var(--ink)]">
+                    {stat.value}
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))}
+            </div>
+
+            <div className="bg-[var(--bg-surface)]/90 border border-[var(--hairline)] rounded-xl px-4 py-3 grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {[
+                { label: 'ICU Demand', pct: Math.round(strain.components.icu_ratio * 100) },
+                { label: 'General Ward Load', pct: Math.round(strain.components.ward_ratio * 100) },
+                { label: 'Outpatient Queue', pct: Math.round(strain.components.opd_ratio * 100) },
+              ].map((factor) => (
+                <div key={factor.label} className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-[var(--ink-muted)]">{factor.label}</span>
+                    <span className="font-mono-data font-semibold text-[var(--ink)]">
+                      {factor.pct}%
+                    </span>
+                  </div>
+                  <div className="w-full h-1.5 rounded-full bg-[var(--bg-surface-strong)] overflow-hidden">
+                    <div
+                      className="h-full rounded-full transition-all"
+                      style={{
+                        width: `${factor.pct}%`,
+                        backgroundColor:
+                          factor.pct >= 85
+                            ? 'var(--status-critical-fg)'
+                            : factor.pct >= 65
+                            ? 'var(--status-warning-fg)'
+                            : 'var(--status-available-fg)',
+                      }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Zero-PHI Facility Matrix */}
+      {/* Regional Facility Capacity Table */}
       <section className="space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <h3 className="m-0 text-base font-semibold text-[var(--ink)]">
             Facility Capacity Overview
           </h3>
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-mono-data text-[var(--ink-muted)]">
+          <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--ink-muted)]">
             <ShieldCheck size={14} className="text-[var(--status-available-fg)] shrink-0" />
-            Aggregated telemetry · Zero PHI
+            Regional census · De-identified counts
           </span>
         </div>
 
@@ -292,9 +325,9 @@ export function CityPage() {
                         </td>
                         <td
                           data-label="Type"
-                          className="py-3 px-4 font-mono-data text-xs text-[var(--ink-body-warm)]"
+                          className="py-3 px-4 text-xs text-[var(--ink-body-warm)]"
                         >
-                          {fac.hospital_type || 'GENERAL'}
+                          {formatEnumLabel(fac.hospital_type || 'GENERAL')}
                         </td>
                         <td
                           data-label="Available / Total"
@@ -395,11 +428,11 @@ export function CityPage() {
                 className="h-9 sm:h-8 px-2.5 text-base sm:text-xs bg-[var(--bg-surface)] text-[var(--ink)] border border-[var(--hairline-strong)] rounded-lg"
               >
                 <option value="">All Statuses</option>
-                <option value="PENDING">PENDING</option>
-                <option value="ACCEPTED">ACCEPTED</option>
-                <option value="REJECTED">REJECTED</option>
-                <option value="CANCELLED">CANCELLED</option>
-                <option value="COMPLETED">COMPLETED</option>
+                <option value="PENDING">Pending</option>
+                <option value="ACCEPTED">Accepted</option>
+                <option value="REJECTED">Rejected</option>
+                <option value="CANCELLED">Cancelled</option>
+                <option value="COMPLETED">Completed</option>
               </select>
             </div>
           </div>
@@ -519,7 +552,8 @@ export function CityPage() {
         </section>
       ) : (
         <div className="bg-[var(--bg-canvas-soft)] border border-[var(--hairline)] rounded-xl p-4 text-xs text-[var(--ink-body-warm)]">
-          Signed in with Zero-PHI capacity privileges. Patient-level transfer records are hidden by tenant policy.
+          Viewing aggregated regional capacity. Patient-level transfer records are visible only to
+          hospital clinical staff.
         </div>
       )}
 
@@ -528,7 +562,7 @@ export function CityPage() {
         isOpen={dispatchOpen}
         onClose={() => setDispatchOpen(false)}
         title="Dispatch Inter-Hospital Referral"
-        subtitle="Protected by deterministic Idempotency-Key replay guard"
+        subtitle="Select an inpatient and receiving hospital to request a transfer"
       >
         <form onSubmit={handleDispatch} className="space-y-4">
           {dispatchError && (
@@ -595,9 +629,9 @@ export function CityPage() {
                 onChange={(e) => setPriority(e.target.value)}
                 className="w-full h-10 px-3 text-base sm:text-sm bg-[var(--bg-surface)] text-[var(--ink)] border border-[var(--hairline-strong)] rounded-lg"
               >
-                <option value="ROUTINE">ROUTINE</option>
-                <option value="URGENT">URGENT</option>
-                <option value="EMERGENCY">EMERGENCY</option>
+                <option value="ROUTINE">Routine</option>
+                <option value="URGENT">Urgent</option>
+                <option value="EMERGENCY">Emergency</option>
               </select>
             </div>
 
@@ -654,20 +688,13 @@ export function CityPage() {
             />
           </div>
 
-          <div className="px-3 py-2 rounded-lg bg-[var(--bg-canvas-soft)] border border-[var(--hairline)] flex items-center justify-between gap-2 text-[11px] font-mono-data text-[var(--ink-muted)]">
-            <span className="inline-flex items-center gap-1.5 truncate">
-              <Key size={13} />
-              Idempotency-Key: {idempotencyKey}
-            </span>
-          </div>
-
           <button
             type="submit"
             disabled={dispatchBusy || !selectedPatient || !destinationId}
             className="btn-primary-orange w-full h-11 px-4 text-sm inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
           >
             <PaperPlaneTilt size={16} weight="bold" />
-            {dispatchBusy ? 'Dispatching referral...' : 'Dispatch Transfer'}
+            {dispatchBusy ? 'Sending referral...' : 'Send Referral'}
           </button>
         </form>
       </Sheet>

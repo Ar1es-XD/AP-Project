@@ -1,4 +1,5 @@
 import React from 'react';
+import { formatEnumLabel } from '../../lib/format';
 
 const STATUS_MAP = {
   AVAILABLE: { bg: '#ECFDF3', fg: '#15803D', border: '#BBF7D0' },
@@ -37,6 +38,8 @@ export function Badge({ status, label, children, className = '' }) {
     border: '#D6D3D1',
   };
 
+  const displayText = label || children || formatEnumLabel(key);
+
   return (
     <span
       className={`font-mono-data inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wider whitespace-nowrap ${className}`}
@@ -51,7 +54,7 @@ export function Badge({ status, label, children, className = '' }) {
         style={{ backgroundColor: palette.fg }}
         aria-hidden="true"
       />
-      {label || children || key}
+      {displayText}
     </span>
   );
 }
