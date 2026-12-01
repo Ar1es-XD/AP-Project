@@ -3,6 +3,7 @@ import secrets
 from fastapi import FastAPI, Header, HTTPException, status, Depends
 from pydantic import BaseModel, Field
 from typing import Optional
+from core.wait_analytics import calculate_erlang_c
 from routers.city_router import city_router
 
 app = FastAPI(
@@ -75,42 +76,28 @@ def health_check():
 )
 def estimate_wait_time(payload: EstimateRequest):
     """
-    Estimate wait time for a patient.
+    Estimate wait time for a patient using the M/M/c Erlang-C multi-server model.
     """
-    count = payload.active_doctors
-    lam = payload.arrival_rate
-    mu = payload.service_rate
-
-    if count == 0:
+    try:
+        res = calculate_erlang_c(
+            active_doctors=payload.active_doctors,
+            arrival_rate=payload.arrival_rate,
+            service_rate=payload.service_rate,
+            queue_depth=payload.queue_depth,
+        )
         return EstimateResponse(
             department_id=payload.department_id,
-            expected_wait_minutes_min=-1,
-            expected_wait_minutes_max=-1,
-            probability_of_wait=1.0,
-            system_utilization=1.0,
-            status="UNAVAILABLE_ZERO_DOCTORS"
+            expected_wait_minutes_min=res["expected_wait_minutes_min"],
+            expected_wait_minutes_max=res["expected_wait_minutes_max"],
+            probability_of_wait=res["probability_of_wait"],
+            system_utilization=res["system_utilization"],
+            status=res["status"],
         )
-
-    rho = lam / (count * mu)
-
-    if rho >= 1.0:
-        return EstimateResponse(
-            department_id=payload.department_id,
-            expected_wait_minutes_min=-1,
-            expected_wait_minutes_max=-1,
-            probability_of_wait=1.0,
-            system_utilization=1.0,
-            status="OVERLOADED"
+    except ValueError as err:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(err),
         )
-
-    return EstimateResponse(
-        department_id=payload.department_id,
-        expected_wait_minutes_min=10,
-        expected_wait_minutes_max=20,
-        probability_of_wait=round(min(1.0, rho), 4),
-        system_utilization=round(min(1.0, rho), 4),
-        status="STUB_SUCCESS"
-    )
 
 
 try:
