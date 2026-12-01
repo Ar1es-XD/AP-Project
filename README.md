@@ -117,7 +117,7 @@ ap-project/
 │       ├── 005_admission.sql
 │       ├── 006_city_referral_and_capacity.sql
 │       ├── 007_referral_replay_and_revocation.sql
-│       └── 007_waitlist_composite_fk.sql
+│       └── 008_waitlist_composite_fk.sql
 ├── documentation/                 # Technical documentation & academic deliverables
 │   ├── AP_DE_CONCEPTS_AND_ARCHITECTURE.md # Master academic guide (AP + DE mappings)
 │   ├── Hospital_Management_System_Proposal.md # Project proposal & rubric distribution
